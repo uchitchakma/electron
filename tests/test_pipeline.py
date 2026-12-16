@@ -92,3 +92,26 @@ if __name__ == "__main__":
     test_one_step_learns()
     test_param_count()
     print("all checks passed")
+
+
+def test_100m_config_parameter_count():
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    cfg = json.loads((root / "configs/electron-100m.json").read_text())
+    model = Electron(ModelConfig.from_dict(cfg["model"]))
+    n = sum(p.numel() for p in model.parameters())
+    assert 95e6 < n < 105e6, n
+    assert cfg["model"]["vocab_size"] < 65536  # uint16 token files
+
+
+def test_bits_per_byte():
+    import math
+
+    from electron.train import bits_per_byte
+
+    # uniform 8-token vocab, loss ln(8), one token per 4 bytes -> 0.75 bits/byte
+    assert abs(bits_per_byte(math.log(8), 100, 400) - 0.75) < 1e-9
+    assert math.isnan(bits_per_byte(1.0, 0, 10))
+    assert math.isnan(bits_per_byte(1.0, 10, 0))

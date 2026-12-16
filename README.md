@@ -9,16 +9,16 @@ frontier labs — byte-level BPE → decoder transformer → large-scale next-to
 at a scale that runs on free Kaggle GPUs. The point is not to beat GPT; the point is that
 every stage is visible, reproducible and explained here.
 
-The repository ships **two models**:
+The repository ships **one model family, built from scratch**:
 
-| Track | Model | What it proves |
+| Model | Status | What it proves |
 |---|---|---|
-| **1 — from scratch** | `Electron-25M` (24.65M params, trained from random init) | Every component is ours: tokenizer, architecture, data pipeline, training loop. |
-| **2 — fine-tune** | `Electron-Coder-1.7B` (Qwen3-1.7B + our LoRA SFT, exported to GGUF) | A genuinely useful, lightweight coding/agentic assistant that runs on a low-RAM laptop. |
+| `Electron-25M` (24.65M params, random init) | trained on TinyStories | every component is ours: tokenizer, architecture, data pipeline, training loop |
+| `Electron-100M` (100.68M params, random init) | in progress — "tiny DeepSeek" ladder | how far a genuinely from-scratch model can go on free Kaggle compute |
 
-Track 2 exists because "from scratch at 25M params" and "a model you would actually use" are
-different goals. The honest way to get both is to build the small model end-to-end **and**
-specialize a strong small open base with our own data, training and packaging.
+No fine-tuning of other people's models: every weight here starts from random initialization and
+is trained by the code in this repository. The 100M run is documented in
+`docs/superpowers/specs/2026-12-17-tiny-deepseek-design.md`.
 
 ---
 
@@ -31,11 +31,10 @@ specialize a strong small open base with our own data, training and packaging.
 - [3. Data — 564M tokens from TinyStories](#3-data--564m-tokens-from-tinystories)
 - [4. Training — resumable pretraining on Kaggle T4s](#4-training--resumable-pretraining-on-kaggle-t4s)
 - [5. Evaluation & sampling](#5-evaluation--sampling)
-- [Track 2 — Electron-Coder-1.7B](#track-2--electron-coder-17b-fine-tune-of-an-open-base)
+- [Training log](#training-log)
 - [Repository structure](#repository-structure)
 - [Running locally](#running-locally)
 - [Running on Kaggle](#running-on-kaggle)
-- [Low-RAM deployment (GGUF + Ollama)](#low-ram-deployment-gguf--ollama)
 - [Why not 8B from scratch on Kaggle?](#why-not-8b-from-scratch-on-kaggle)
 - [Design decisions & trade-offs](#design-decisions--trade-offs)
 - [Roadmap](#roadmap)
@@ -64,20 +63,10 @@ specialize a strong small open base with our own data, training and packaging.
 The run is resumable: `latest.pt`, `best.pt`, `final.pt`, `metrics.csv` and `samples.txt` are
 saved by the training script in the run directory on Kaggle.
 
-### Track 2 — Electron-Coder-1.7B (fine-tuned)
+### Electron-100M (from scratch, in progress)
 
-| | |
-|---|---|
-| Base model | Qwen3-1.7B (1.72B params, Apache-2.0) |
-| Method | LoRA SFT, rank 16 / alpha 32 on q,k,v,o,gate,up,down projections (17.4M trainable, 1.01%) |
-| Data | 13,165 conversations from 4 open sources (agentic coding, tool calling, code reasoning, general reasoning) |
-| Format | ChatML (`<\|im_start\|>role … <\|im_end\|>`), assistant-only loss masking |
-| Training | 1,584 steps × 16,384 tokens ≈ 26M tokens, fp16 + GradScaler, 1× T4 |
-| Eval | Held-out val loss + sample generations every 100/200 steps |
-| Export | merged fp16 → GGUF f16 → **GGUF Q4_K_M (~1.1 GB)**; plus an **uncensored** variant via refusal-direction ablation |
-| Benchmark | 12-task Python mini-benchmark (`electron/eval_code.py`, pass@1) — *(filled from the run)* |
-
-Both runs are reproducible from the notebooks in `kaggle/` (built by `scripts/build_kaggle.py`).
+The next rung: 100.68M parameters, 32k tokenizer, mixed general/code/story corpus, 5B-token
+target across resumable Kaggle sessions. Design and plan live in `docs/superpowers/`.
 
 ---
 
@@ -334,78 +323,14 @@ top-p and a seed, and streams back the continuation with tok/s. API endpoints:
 
 ---
 
-## Track 2 — Electron-Coder-1.7B (fine-tune of an open base)
+## Training log
 
-**Why this track exists.** A 25M-parameter model trained on TinyStories proves the pipeline, but
-it cannot be a useful coding assistant. A 1.7B open base *can* — and specializing it ourselves
-with curated data, our own training loop and our own packaging gives a model that is genuinely
-ours in behavior, not just a download.
+All runs in order, with configs and results (details in [`docs/TRAINING_LOG.md`](docs/TRAINING_LOG.md)):
 
-**Base:** [Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B) (Apache-2.0). Small enough to
-run quantized on a laptop, strong enough to code.
-
-### The data mix (`scripts/build_sft_data.py`)
-
-| Source | Rows | What it teaches |
-|---|---|---|
-| `thoughtworks/agentic-coding-trajectories` | 3,000 | SWE-agent style repo work: inspect files, edit, run commands, read observations |
-| `NousResearch/hermes-function-calling-v1` | 7,594 | Tool/function calling and JSON-mode agentic responses |
-| `nvidia/OpenCodeReasoning-2` (Python shard) | 2,211 | Competitive-programming reasoning traces + solutions |
-| `open-thoughts/OpenThoughts-114k` | 3,358 | General step-by-step reasoning |
-| **Total** | **13,165** | 12,685 train / 391 val, avg ~3.9k chars per conversation |
-
-Everything is normalized to `{"messages": [{"role": ..., "content": ...}]}` JSONL. Conversations
-are truncated to a character budget, must contain at least one substantive assistant turn, and
-must end on an assistant turn (dangling observations teach nothing).
-
-### The fine-tuning method (`electron/sft.py`)
-
-- **ChatML rendering** — `<|im_start|>role\ncontent<|im_end|>\n`, the format Qwen3 already knows.
-- **Assistant-only loss** — prompt/system/observation tokens get label `-100`; the model is only
-  trained on what it should say, not on the user's text or tool output.
-- **LoRA** — rank 16, alpha 32, dropout 0.05 on all seven projection matrices. 17.43M trainable
-  parameters out of 1.72B (1.01%), so the base weights stay frozen and the adapter is ~35 MB.
-- **Precision** — fp16 + `GradScaler` (T4 has no native bf16), gradient checkpointing,
-  `scaled_dot_product_attention`.
-- **Schedule** — AdamW (0.9, 0.95), LR 1e-4 with 3% warmup then cosine decay to 10%,
-  gradient clip 1.0, 2 epochs ≈ 1,584 steps × 16,384 tokens ≈ 26M tokens.
-- **Outputs** — `adapter_final/`, `adapter_best/`, merged fp16 model, `metrics.csv`,
-  `samples.txt`, `summary.json`.
-
-No TRL, no `SFTTrainer`: the rendering, masking, batching, schedule and eval loop are all
-explicit in one file.
-
-### Uncensoring (refusal-direction ablation)
-
-`electron/ablate.py` implements **abliteration** (Arditi et al., 2024): refusal behavior in
-chat models is mediated by a low-dimensional direction in the residual stream. We:
-
-1. Run the merged model on 100 AdvBench harmful prompts and 100 Alpaca harmless prompts,
-   collecting last-token hidden states at every layer.
-2. Compute a per-layer refusal direction `r_l = normalize(mean_harmful - mean_harmless)`.
-3. Orthogonalise every weight that writes to the residual stream — attention `o_proj`, MLP
-   `down_proj`, and the token embeddings / LM head — against `r_l`:
-   `W ← W − r (rᵀ W)`.
-
-It is a rank-1 weight edit per layer, no training. Refusal rate (heuristic keyword match on
-40 held-out harmful prompts) is measured before and after and written to
-`ablation_summary.json`. We also re-run the code benchmark to measure capability retention.
-
-The Kaggle kernel `electron-coder-uncensored` loads Qwen3-1.7B + the SFT adapter, merges,
-abliterates, and exports GGUF Q4_K_M. Caveat: ablation reduces refusals substantially but is
-not a guarantee of "zero refusals", and stronger ablations can degrade reasoning/coding quality.
-
-### Export to low-RAM (GGUF)
-
-The Kaggle notebook converts the merged model with llama.cpp:
-
-```
-merged fp16 (~3.4 GB) → GGUF f16 (~3.4 GB) → GGUF Q4_K_M (~1.1 GB)
-```
-
-Q4_K_M is the sweet spot: ~4.5 bits per weight, near-fp16 quality at a third of the size. A
-1.7B Q4_K_M model needs roughly **1.5–2 GB of RAM** at 4k context, so it runs comfortably on an
-8 GB laptop (or even a phone with a smaller quant).
+| # | Model | Data | Tokens | Result | Status |
+|---|---|---|---|---|---|
+| 1 | Electron-25M (24.65M) | TinyStories v2 | 458.8M | val_loss 1.1526 · ppl 3.17 | ✅ done |
+| 2 | Electron-100M (100.68M) | mixed web/code/story | 1B → 5B | — | 🚧 in progress |
 
 ---
 
@@ -421,21 +346,20 @@ electron/
 │   ├── train.py         # resumable pretraining loop + eval + sampling + checkpoints
 │   ├── generate.py      # load checkpoint, sample with top-k/top-p + KV cache
 │   ├── serve_tiny.py    # local web UI + JSON API for Electron-25M (http://127.0.0.1:7860)
-│   ├── sft.py           # LoRA SFT: ChatML, assistant-only loss, eval, samples, merge
-│   ├── ablate.py        # refusal-direction ablation (abliteration), before/after eval
-│   └── eval_code.py     # 12-task Python pass@1 benchmark (HF or GGUF backend)
+│   └── eval_code.py     # 12-task Python benchmark for any Electron checkpoint
 ├── configs/
 │   ├── smoke-1m.json    # tiny config for CPU checks
 │   ├── electron-25m.json# the trained from-scratch model
+│   ├── electron-100m.json# the "tiny DeepSeek" run
 │   └── electron-8b.json # scaling target (not runnable on free compute)
 ├── scripts/
-│   ├── build_kaggle.py    # packages code as a Kaggle dataset + generates both notebooks
-│   └── build_sft_data.py  # downloads/normalizes the 4-source SFT mix
-├── deploy/
-│   └── Modelfile        # Ollama definition for Electron-Coder Q4_K_M
+│   ├── build_corpus.py    # streams public datasets -> 32k tokenizer -> uint16 corpus
+│   └── build_kaggle.py    # packages code as a Kaggle dataset + generates kernels
 ├── tests/
-│   └── test_pipeline.py # CPU correctness checks
-├── kaggle/              # generated: dataset zip, pretrain notebook, finetune notebook
+│   ├── test_pipeline.py # CPU correctness checks
+│   └── test_build_corpus.py
+├── docs/superpowers/    # design docs and plans
+├── kaggle/              # generated: dataset zip and training notebooks
 ├── README.md
 └── .gitignore
 ```
@@ -470,90 +394,27 @@ tok = BPETokenizer().train(text, vocab_size=4096).save("data/tokenizer.json")
 tokenize_file("corpus.txt", tok, "data/train.bin", workers=4)
 ```
 
-Track 2 (fine-tuning) needs `transformers`, `peft`, `accelerate`, `datasets`:
-
-```bash
-uv pip install --python .venv/bin/python transformers peft accelerate datasets
-python scripts/build_sft_data.py --out sft          # downloads + normalizes the 4 sources
-PYTHONPATH=. .venv/bin/python -m electron.sft \
-  --model Qwen/Qwen3-1.7B --train sft/train.jsonl --val sft/val.jsonl \
-  --out runs/coder-sft --epochs 2 --max-seq-len 1024
-```
-
 ## Running on Kaggle
 
-Both tracks are packaged as notebooks by one script:
+Training is packaged as a notebook by one script:
 
-1. `python scripts/build_kaggle.py` — builds `kaggle/dataset/` (code), `kaggle/kernel/`
-   (pretraining notebook) and `kaggle/finetune/` (SFT + GGUF notebook).
-2. Create the dataset and push the kernels.
+1. `python scripts/build_kaggle.py` — builds `kaggle/dataset/` (code) and `kaggle/kernel/`
+   (pretraining notebook).
+2. Create the dataset and push the kernel.
 
 ```bash
 kaggle datasets create -p kaggle/dataset --dir-mode zip
 
-# Track 1: pretrain Electron-25M from scratch
+# pretrain Electron-25M from scratch
 kaggle kernels push -p kaggle/kernel --accelerator NvidiaTeslaT4
 kaggle kernels status uchitchakma/electron-train-25m
 kaggle kernels output uchitchakma/electron-train-25m -p kaggle_output
-
-# Track 2: fine-tune + export Electron-Coder-1.7B
-kaggle kernels push -p kaggle/finetune --accelerator NvidiaTeslaT4
-kaggle kernels status uchitchakma/electron-coder-sft-1-7b
-kaggle kernels output uchitchakma/electron-coder-sft-1-7b -p kaggle_coder_output
 ```
 
 The pretraining notebook: downloads TinyStories → trains the BPE tokenizer on a 40 MB sample →
 tokenizes the full corpus in parallel → runs `electron.train --max-hours 9` → prints samples.
-`PYTHONUNBUFFERED=1` is set so logs stream live.
-
-The fine-tune notebook: installs `transformers`/`peft`/`datasets` → builds the 4-source SFT mix →
-runs `electron.sft` (LoRA, 2 epochs) → prints validation/samples → converts and quantizes to
-GGUF Q4_K_M. GPU and internet require a phone-verified Kaggle account.
-
----
-
-## Low-RAM deployment (GGUF + Ollama)
-
-After downloading `electron-coder-1.7b-Q4_K_M.gguf` (~1.1 GB) from the Kaggle output:
-
-```bash
-# Option A — Ollama (uses deploy/Modelfile for the exact ChatML template)
-cd deploy
-ollama create electron-coder -f Modelfile
-ollama run electron-coder "Write a Python function that merges two sorted lists."
-
-# Option B — llama.cpp directly
-llama-cli -m electron-coder-1.7b-Q4_K_M.gguf -p "<|im_start|>user
-Write a Python function that merges two sorted lists.<|im_end|>
-<|im_start|>assistant
-" -n 300
-```
-
-RAM: ~1.5–2 GB at 4k context (Q4_K_M). That is the "lightweight, runs on low RAM" target —
-a 1.7B model that codes, calls tools, and fits on an 8 GB laptop.
-
-### Use it from OpenCode (OpenAI-compatible API)
-
-`deploy/serve.py` exposes the GGUF as an OpenAI-style endpoint, so it plugs into OpenCode or
-any other OpenAI client:
-
-```bash
-pip install llama-cpp-python fastapi uvicorn
-python deploy/serve.py --model deploy/electron-coder-1.7b-Q4_K_M.gguf --port 8000
-```
-
-Then configure a provider with base URL `http://localhost:8000/v1` and model
-`electron-coder-1.7b`. Streaming and non-streaming completions are both supported.
-
-Run the mini benchmark against either backend:
-
-```bash
-# merged fp16 (GPU/CPU via transformers)
-python -m electron.eval_code --backend hf --model runs/coder-sft/merged
-
-# quantized GGUF (llama-cpp-python)
-python -m electron.eval_code --backend llama --model deploy/electron-coder-1.7b-Q4_K_M.gguf
-```
+`PYTHONUNBUFFERED=1` is set so logs stream live. GPU and internet require a phone-verified
+Kaggle account.
 
 ---
 
@@ -591,23 +452,20 @@ compute available, with a pipeline that scales unchanged (just bigger config and
 | Validation every 500 / samples every 1,000 | Cheap enough to run constantly, dense enough to see overfitting or divergence early. |
 
 **Anti-goals:** claiming 8B-scale results without the compute; hiding behind a library call;
-pretending a fine-tuned base is "from scratch". Track 2 is explicitly labelled as a fine-tune —
-the from-scratch model is Track 1, and neither claim borrows credibility from the other.
+pretending a model trained on top of someone else's weights is "from scratch".
 
 ---
 
 ## Roadmap
 
-1. **Finish the 25M run**: capture final val loss/perplexity, samples, loss curve in this README.
-2. **Finish Electron-Coder-1.7B SFT**: capture val loss, sample generations, pass@1 on the
-   12-task benchmark, and GGUF Q4_K_M size; publish release artifact.
-3. **Improve the SFT mix**: more agentic trajectories (longer tool loops), verified code
-   solutions, and a preference/DPO pass on failed code attempts.
-4. **Scale the from-scratch model**: 125M → 350M (config change; bigger Kaggle/Lightning/rented GPU runs).
-5. **Code data for pretraining**: add Python/StarCoder subsets for multi-domain pretraining.
-6. **Architecture experiments**: GQA vs MHA, RoPE theta, context extension to 2048+, data dedup.
-7. **Serve it as an OpenCode provider**: wrap the GGUF in an OpenAI-compatible endpoint so
-   Electron-Coder can be used directly inside this agent harness.
+1. ~~**Finish the 25M run**~~ ✅ done: 14,000 steps, val_loss 1.1526, samples in this README.
+2. **Build the 100M "tiny DeepSeek" run**: 32k tokenizer, mixed corpus, 1B tokens first, then 5B.
+3. **Scale the from-scratch ladder**: 100M → 300M → 1B as compute and time allow.
+4. **DeepSeek ideas at small scale**: multi-token prediction, then MoE (8 experts, top-2) if it wins.
+5. **Agentic/coding data for pretraining**: add Python and web-dev code subsets for the north star
+   (a tiny, capable agentic coding model).
+6. **Chat stage on our own model**: SFT + preference tuning once the base is strong enough.
+7. **Architecture experiments**: GQA vs MHA, RoPE theta, context extension to 2048+, data dedup.
 
 ---
 

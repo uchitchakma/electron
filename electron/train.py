@@ -65,6 +65,13 @@ def make_autocast(device: torch.device, dtype: str):
     return None, None
 
 
+def bits_per_byte(loss: float, n_tokens: int, n_bytes: int) -> float:
+    """Tokenizer-independent quality: cross-entropy bits spread over UTF-8 bytes."""
+    if n_tokens <= 0 or n_bytes <= 0:
+        return float("nan")
+    return (loss / math.log(2)) * (n_tokens / n_bytes)
+
+
 @torch.no_grad()
 def evaluate(model: Electron, val_ds: TokenDataset, batch_size: int, device,
              batches: int = 20, seq_len: int = 512) -> float:
@@ -189,7 +196,9 @@ def main() -> None:
     metrics_path = out_dir / "metrics.csv"
     if not metrics_path.exists():
         with open(metrics_path, "w", newline="") as f:
-            csv.writer(f).writerow(["step", "tokens", "loss", "val_loss", "lr", "tok_per_s"])
+            csv.writer(f).writerow(["step", "tokens", "loss", "val_loss", "bpb", "lr", "tok_per_s"])
+
+    val_bytes = int(tcfg.get("val_bytes") or 0)
 
     samples_path = out_dir / "samples.txt"
     t_start = time.time()
@@ -250,10 +259,11 @@ def main() -> None:
         if step % eval_interval == 0:
             val_loss = evaluate(model, val_ds, batch_size, device, args.eval_batches)
             ppl = math.exp(min(val_loss, 20))
-            print(f"  [eval] step {step} val_loss {val_loss:.4f} ppl {ppl:.2f}")
+            bpb = bits_per_byte(val_loss, val_ds.n_tokens, val_bytes)
+            print(f"  [eval] step {step} val_loss {val_loss:.4f} ppl {ppl:.2f} bpb {bpb:.4f}")
             with open(metrics_path, "a", newline="") as f:
                 csv.writer(f).writerow([step, tokens_seen, f"{loss_accum:.4f}",
-                                        f"{val_loss:.4f}", f"{lr:.6e}",
+                                        f"{val_loss:.4f}", f"{bpb:.4f}", f"{lr:.6e}",
                                         f"{tokens_since_log/max(time.time()-t_log,1e-9):.0f}"])
             if val_loss < best_val:
                 best_val = val_loss
