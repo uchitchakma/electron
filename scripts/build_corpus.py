@@ -139,6 +139,7 @@ def _run_phase(streams: dict, shares: dict[str, float], written: dict[str, int],
     """Write up to `target` tokens, keeping the source mix proportional."""
     total = n_bytes = 0
     shares = dict(shares)
+    errors: dict[str, int] = {}
     while total < target and shares:
         key = _pick(shares, written, total)
         try:
@@ -148,8 +149,13 @@ def _run_phase(streams: dict, shares: dict[str, float], written: dict[str, int],
             shares.pop(key)
             continue
         except Exception as e:  # a flaky stream must not kill a multi-hour run
+            errors[key] = errors.get(key, 0) + 1
             log(f"[corpus] {key} error ({type(e).__name__}: {e}); skipping document")
+            if errors[key] >= 5:
+                log(f"[corpus] dropping source after 5 errors: {key}")
+                shares.pop(key)
             continue
+        errors[key] = 0
 
         digest = _digest(text)
         if digest in seen:
@@ -227,6 +233,7 @@ def collect_sample(mix: list[tuple[str, str | None, float]], max_chars: int, log
     shares = {source_key(d, c): s for d, c, s in mix}
     streams = {source_key(d, c): iter(stream_documents(d, c)) for d, c, s in mix}
     written = {k: 0 for k in shares}
+    errors: dict[str, int] = {}
     parts: list[str] = []
     total = 0
     while total < max_chars and shares:
@@ -237,6 +244,9 @@ def collect_sample(mix: list[tuple[str, str | None, float]], max_chars: int, log
             shares.pop(key)
             continue
         except Exception:
+            errors[key] = errors.get(key, 0) + 1
+            if errors[key] >= 5:
+                shares.pop(key)
             continue
         parts.append(text)
         written[key] += len(text)
