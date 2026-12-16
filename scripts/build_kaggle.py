@@ -278,7 +278,114 @@ except Exception as e:
     print(f"[kaggle] finetune kernel ready: {out}")
 
 
+def build_ablate_kernel(adapter_dataset: str = f"{USERNAME}/electron-coder-adapter") -> None:
+    """Electron-Coder Uncensored: load base+adapter -> refusal-direction ablation -> GGUF Q4_K_M."""
+    out = KAGGLE / "ablate"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    cells = [
+        _md("# Electron-Coder Uncensored — refusal-direction ablation + GGUF export\n\n"
+            "Loads the fine-tuned LoRA adapter onto Qwen3-1.7B, merges it, extracts per-layer "
+            "refusal directions from AdvBench vs. Alpaca prompts, orthogonalises the residual-writing "
+            "weights, measures refusal before/after, then exports GGUF Q4_K_M."),
+        _code("""
+import os, sys, glob, json
+from pathlib import Path
+
+os.chdir('/kaggle/working')
+hits = glob.glob('/kaggle/input/**/electron/ablate.py', recursive=True)
+assert hits, 'electron code dataset not mounted'
+PROJ = str(Path(hits[0]).parent.parent)
+sys.path.insert(0, PROJ)
+print('PROJ =', PROJ)
+
+import torch
+print('torch', torch.__version__, 'cuda', torch.cuda.is_available())
+if torch.cuda.is_available():
+    for i in range(torch.cuda.device_count()):
+        p = torch.cuda.get_device_properties(i)
+        print(f'GPU {i}: {p.name}, {p.total_memory/1e9:.1f} GB')
+"""),
+        _code("""
+import subprocess, sys
+for pkg in ('transformers>=4.51.0', 'peft', 'accelerate', 'gguf', 'sentencepiece', 'protobuf'):
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-U', pkg], check=False)
+import transformers, peft
+print('transformers', transformers.__version__, '| peft', peft.__version__)
+"""),
+        _md("## Step 1 — find the adapter and ablate"),
+        _code(f"""
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1')
+adapter_dirs = glob.glob('/kaggle/input/**/adapter_final', recursive=True) or glob.glob('/kaggle/input/**/*adapter*', recursive=True)
+print('adapter candidates:', adapter_dirs[:5])
+adapter = adapter_dirs[0]
+print('using adapter:', adapter)
+r = subprocess.run([sys.executable, '-m', 'electron.ablate',
+                    '--model', 'Qwen/Qwen3-1.7B', '--adapter', adapter,
+                    '--out', 'ablated', '--max-prompts', '200', '--eval-prompts', '40'], env=env)
+print('ablate exit code:', r.returncode)
+print(Path('ablated/ablation_summary.json').read_text() if Path('ablated/ablation_summary.json').exists() else 'NO SUMMARY')
+"""),
+        _md("## Step 2 — export GGUF Q4_K_M"),
+        _code("""
+import subprocess, shutil, os
+try:
+    os.makedirs('gguf', exist_ok=True)
+    if not os.path.exists('llama.cpp'):
+        subprocess.run(['git', 'clone', '--depth', '1', 'https://github.com/ggml-org/llama.cpp', 'llama.cpp'], check=True)
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'gguf', 'sentencepiece', 'protobuf', 'numpy', 'safetensors'], check=False)
+    f16 = 'gguf/electron-coder-1.7b-uncensored-f16.gguf'
+    q4 = 'gguf/electron-coder-1.7b-uncensored-Q4_K_M.gguf'
+    subprocess.run([sys.executable, 'llama.cpp/convert_hf_to_gguf.py', 'ablated',
+                    '--outtype', 'f16', '--outfile', f16], check=True)
+    subprocess.run(['cmake', '-S', 'llama.cpp', '-B', 'llama.cpp/build', '-DLLAMA_CURL=OFF', '-DGGML_NATIVE=OFF'], check=True)
+    subprocess.run(['cmake', '--build', 'llama.cpp/build', '--target', 'llama-quantize', '-j', '4'], check=True)
+    qbin = 'llama.cpp/build/bin/llama-quantize'
+    if not os.path.exists(qbin):
+        qbin = 'llama.cpp/llama-quantize'
+    subprocess.run([qbin, f16, q4, 'Q4_K_M'], check=True)
+    print('GGUF files:', [(f, round(os.path.getsize('gguf/' + f) / 1e6, 1)) for f in os.listdir('gguf')])
+    if os.path.exists(q4) and os.path.getsize(q4) > 100e6:
+        shutil.rmtree('llama.cpp', ignore_errors=True)
+        if os.path.exists(f16):
+            os.remove(f16)
+        shutil.rmtree('ablated', ignore_errors=True)
+        print('cleaned build artifacts to keep output small')
+except Exception as e:
+    import traceback; traceback.print_exc()
+    print('GGUF export failed:', type(e).__name__, e)
+"""),
+    ]
+
+    nb = {
+        "cells": cells,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python", "version": "3.11"},
+        },
+        "nbformat": 4, "nbformat_minor": 5,
+    }
+    (out / "ablate_kaggle.ipynb").write_text(json.dumps(nb, indent=1))
+    (out / "kernel-metadata.json").write_text(json.dumps({
+        "id": f"{USERNAME}/electron-coder-uncensored",
+        "title": "Electron Coder Uncensored",
+        "code_file": "ablate_kaggle.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_internet": True,
+        "dataset_sources": [f"{USERNAME}/electron-code", adapter_dataset],
+        "competition_sources": [],
+        "kernel_sources": [],
+    }, indent=2))
+    print(f"[kaggle] ablate kernel ready: {out}")
+
+
 if __name__ == "__main__":
     build_dataset()
     build_kernel()
     build_finetune_kernel()
+    build_ablate_kernel()

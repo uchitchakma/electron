@@ -1,5 +1,5 @@
 {
-  "id": "uchitchakma/electron-coder-sft",
+  "id": "uchitchakma/electron-coder-sft-1-7b",
   "title": "Electron Coder SFT 1.7B",
   "code_file": "finetune_kaggle.ipynb",
   "language": "python",

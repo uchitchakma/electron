@@ -1,0 +1,16 @@
+{
+  "id": "uchitchakma/electron-coder-uncensored",
+  "title": "Electron Coder Uncensored",
+  "code_file": "ablate_kaggle.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "uchitchakma/electron-code",
+    "uchitchakma/electron-coder-adapter"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}
