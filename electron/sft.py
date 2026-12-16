@@ -69,8 +69,12 @@ def encode_example(messages: list[dict], tokenizer, max_len: int):
         else:
             labels += [-100] * (len(header) + len(body) + len(end))
     if len(ids) > max_len:
-        ids = ids[:max_len]
-        labels = labels[:max_len]
+        # Head+tail truncation: keep the prompt (start) and the final answer (end),
+        # dropping the middle of long reasoning traces instead of the solution.
+        head = int(max_len * 0.55)
+        tail_len = max_len - head
+        ids = ids[:head] + ids[-tail_len:]
+        labels = labels[:head] + labels[-tail_len:]
     if all(l == -100 for l in labels):
         return None
     return ids, labels

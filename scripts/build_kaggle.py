@@ -228,7 +228,7 @@ try:
     os.makedirs('gguf', exist_ok=True)
     if not os.path.exists('llama.cpp'):
         subprocess.run(['git', 'clone', '--depth', '1', 'https://github.com/ggml-org/llama.cpp', 'llama.cpp'], check=True)
-    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-r', 'llama.cpp/requirements.txt'], check=False)
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'gguf', 'sentencepiece', 'protobuf', 'numpy', 'safetensors'], check=False)
     f16 = 'gguf/electron-coder-1.7b-f16.gguf'
     q4 = 'gguf/electron-coder-1.7b-Q4_K_M.gguf'
     subprocess.run([sys.executable, 'llama.cpp/convert_hf_to_gguf.py', 'runs/coder-sft/merged',

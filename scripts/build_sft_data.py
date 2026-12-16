@@ -48,7 +48,11 @@ def _normalize(msgs: list[dict], max_chars: int) -> list[dict] | None:
         if not content:
             continue
         if len(content) > max_chars:
-            content = content[:max_chars - 20].rstrip() + "\n...[truncated]"
+            # Keep both ends: the beginning sets up the task, the end holds the final
+            # answer/solution. Dropping only the end would teach the model to trail off.
+            head = int(max_chars * 0.6)
+            tail = max_chars - head - 30
+            content = content[:head].rstrip() + "\n...[truncated]...\n" + content[-tail:].lstrip()
         if total + len(content) > max_chars and out:
             break
         out.append({"role": role, "content": content})
