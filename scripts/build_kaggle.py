@@ -112,7 +112,7 @@ cfg['train'].update({{
 }})
 Path('/kaggle/working/config_kaggle.json').write_text(json.dumps(cfg, indent=2))
 
-env = dict(os.environ, PYTHONPATH=PROJ)
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1')
 r = subprocess.run([sys.executable, '-m', 'electron.train',
                     '--config', '/kaggle/working/config_kaggle.json',
                     '--out', '/kaggle/working/run',
