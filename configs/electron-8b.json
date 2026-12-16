@@ -1,0 +1,33 @@
+{
+  "_comment": "The original 8B target. Not runnable on free Kaggle compute: ~128GB just for weights+grads+AdamW states, and ~71,000 T4-hours for a Chinchilla-optimal run. Kept as the scaling endpoint; needs multi-GPU rented hardware.",
+  "model": {
+    "vocab_size": 128256,
+    "d_model": 4096,
+    "n_layers": 32,
+    "n_heads": 32,
+    "n_kv_heads": 8,
+    "d_ff": 14336,
+    "max_seq_len": 8192,
+    "rope_theta": 500000.0,
+    "tie_embeddings": false
+  },
+  "train": {
+    "data": "data/train.bin",
+    "val_data": "data/val.bin",
+    "tokenizer": "data/tokenizer.json",
+    "seq_len": 4096,
+    "batch_size": 4,
+    "grad_accum": 64,
+    "lr": 0.0003,
+    "min_lr_ratio": 0.1,
+    "warmup_steps": 2000,
+    "max_steps": 200000,
+    "weight_decay": 0.1,
+    "grad_clip": 1.0,
+    "eval_interval": 1000,
+    "ckpt_interval": 500,
+    "log_interval": 10,
+    "sample_interval": 2000,
+    "sample_tokens": 120
+  }
+}
