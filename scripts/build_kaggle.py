@@ -231,7 +231,8 @@ cfg['train'].update({{
 }})
 Path('config_kaggle_100m.json').write_text(json.dumps(cfg, indent=2))
 
-env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1')
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1',
+           PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True')
 r = subprocess.run([sys.executable, '-m', 'electron.train',
                     '--config', 'config_kaggle_100m.json',
                     '--out', 'runs/electron-100m',
