@@ -301,6 +301,22 @@ GPU 0 used for training; ~12 h max session; `--max-hours 9` stops gracefully and
 *(filled from the Kaggle run: see `samples.txt` for the progression and `final_samples.txt`
 for the final model; the README will be updated with the excerpt once the run finishes.)*
 
+### Try it in the browser (`electron/serve_tiny.py`)
+
+A zero-dependency local web UI + JSON API for the 25M model (stdlib `http.server` + the repo's
+own torch code, no Gradio/npm):
+
+```bash
+.venv/bin/python -m electron.serve_tiny \
+  --ckpt runs/electron-25m/final.pt --tokenizer runs/electron-25m/tokenizer.json
+# open http://127.0.0.1:7860
+```
+
+The page has a prompt box (with starter chips), sliders for new tokens / temperature / top-k /
+top-p and a seed, and streams back the continuation with tok/s. API endpoints:
+`GET /api/info`, `POST /api/generate` (JSON: `prompt`, `max_new_tokens`, `temperature`,
+`top_k`, `top_p`, `seed`). It is localhost-only by default and needs no internet.
+
 ---
 
 ## Track 2 — Electron-Coder-1.7B (fine-tune of an open base)
@@ -389,6 +405,7 @@ electron/
 │   ├── data.py          # download, parallel tokenize to uint16, TokenDataset
 │   ├── train.py         # resumable pretraining loop + eval + sampling + checkpoints
 │   ├── generate.py      # load checkpoint, sample with top-k/top-p + KV cache
+│   ├── serve_tiny.py    # local web UI + JSON API for Electron-25M (http://127.0.0.1:7860)
 │   ├── sft.py           # LoRA SFT: ChatML, assistant-only loss, eval, samples, merge
 │   ├── ablate.py        # refusal-direction ablation (abliteration), before/after eval
 │   └── eval_code.py     # 12-task Python pass@1 benchmark (HF or GGUF backend)
