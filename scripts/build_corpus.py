@@ -18,7 +18,7 @@ import hashlib
 import json
 import time
 from pathlib import Path
-from typing import Iterator
+from typing import Iterable, Iterator
 
 import numpy as np
 
@@ -57,6 +57,74 @@ def stream_documents(dataset_id: str, config: str | None, split: str = "train") 
 
 def _digest(text: str) -> bytes:
     return hashlib.sha1(text.encode("utf-8", "ignore")).digest()
+
+
+def _bytes_to_unicode() -> dict[int, str]:
+    """GPT-2 byte-level alphabet: every byte gets a printable unicode char."""
+    bs = (list(range(ord("!"), ord("~") + 1)) + list(range(ord("¡"), ord("¬") + 1))
+          + list(range(ord("®"), ord("ÿ") + 1)))
+    cs = bs[:]
+    n = 0
+    for b in range(256):
+        if b not in bs:
+            bs.append(b)
+            cs.append(256 + n)
+            n += 1
+    return dict(zip(bs, [chr(c) for c in cs]))
+
+
+def train_tokenizer_fast(texts: Iterable[str], vocab_size: int, log=print) -> BPETokenizer:
+    """Learn 32k merges with the Rust `tokenizers` trainer, then convert to our format.
+
+    The runtime tokenizer stays ours (BPETokenizer). Only merge *discovery* is
+    delegated to the fast trainer; merges are replayed into our byte-pair ids.
+    """
+    import tempfile
+    import time
+    from pathlib import Path as _Path
+
+    from tokenizers import Tokenizer, models, pre_tokenizers, trainers
+
+    specials = list(BPETokenizer().special_tokens)
+    tk = Tokenizer(models.BPE())
+    tk.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    trainer = trainers.BpeTrainer(
+        vocab_size=vocab_size,
+        special_tokens=specials,
+        initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
+        show_progress=False,
+    )
+    t0 = time.time()
+    tk.train_from_iterator(list(texts), trainer=trainer)
+    log(f"[corpus] fast tokenizer trained in {time.time()-t0:.1f}s (vocab {tk.get_vocab_size()})")
+
+    with tempfile.TemporaryDirectory() as td:
+        path = _Path(td) / "hf_tokenizer.json"
+        tk.save(str(path))
+        hf_merges = json.loads(path.read_text())["model"]["merges"]
+
+    inv = {v: k for k, v in _bytes_to_unicode().items()}
+    byte_to_id = {bytes([b]): b for b in range(256)}
+    merges: list[tuple[int, int]] = []
+    for merge in hf_merges:
+        a, b = merge if isinstance(merge, (list, tuple)) else merge.split(" ", 1)
+        ab = (bytes(inv[c] for c in a), bytes(inv[c] for c in b))
+        if ab[0] in byte_to_id and ab[1] in byte_to_id:
+            merges.append((byte_to_id[ab[0]], byte_to_id[ab[1]]))
+            byte_to_id[ab[0] + ab[1]] = 256 + len(merges) - 1
+    tok = BPETokenizer(merges, specials)
+    log(f"[corpus] converted {len(merges)} merges -> {tok}")
+    return tok
+
+
+def train_tokenizer_slow(texts: Iterable[str], vocab_size: int, log=print) -> BPETokenizer:
+    import time
+
+    sample = "".join(texts)
+    t0 = time.time()
+    tok = BPETokenizer().train(sample, vocab_size=vocab_size)
+    log(f"[corpus] pure-Python tokenizer trained in {time.time()-t0:.1f}s: {tok}")
+    return tok
 
 
 def _pick(shares: dict[str, float], written: dict[str, int], total: int) -> str:
@@ -183,6 +251,7 @@ def main() -> None:
     ap.add_argument("--target-tokens", type=int, default=1_000_000_000)
     ap.add_argument("--val-tokens", type=int, default=20_000_000)
     ap.add_argument("--vocab-size", type=int, default=32768)
+    ap.add_argument("--tokenizer-backend", choices=["fast", "slow"], default="fast")
     ap.add_argument("--sample-mb", type=int, default=20, help="text used to train the tokenizer")
     ap.add_argument("--min-doc-tokens", type=int, default=50)
     ap.add_argument("--max-doc-tokens", type=int, default=100_000)
@@ -197,9 +266,8 @@ def main() -> None:
         print(f"[corpus] reusing tokenizer {tok}")
     else:
         sample = collect_sample(MIX, args.sample_mb << 20)
-        t0 = time.time()
-        tok = BPETokenizer().train(sample, vocab_size=args.vocab_size)
-        print(f"[corpus] tokenizer trained in {time.time()-t0:.1f}s: {tok}")
+        trainer = train_tokenizer_fast if args.tokenizer_backend == "fast" else train_tokenizer_slow
+        tok = trainer([sample], args.vocab_size)
         tok.save(tok_path)
 
     # Measure encoding speed on a small slice before committing to the full run.

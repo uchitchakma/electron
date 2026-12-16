@@ -72,3 +72,11 @@ def test_build_corpus_rejects_large_vocab(tmp_path, monkeypatch):
     with pytest.raises(AssertionError, match="vocab_size"):
         bc.build_corpus(tmp_path, FakeTok(), target_tokens=10, val_tokens=5,
                         mix=[("a", None, 1.0)], log=lambda *a: None)
+
+
+def test_fast_tokenizer_matches_our_format():
+    tok = bc.train_tokenizer_fast([SAMPLE], vocab_size=400, log=lambda *a: None)
+    assert tok.vocab_size <= 400
+    assert tok.special_tokens == BPETokenizer().special_tokens
+    text = "Once upon a time, the dog ran in the garden."
+    assert tok.decode(tok.encode(text)) == text

@@ -155,6 +155,126 @@ for name in ('samples.txt', 'final_samples.txt'):
     print(f"[kaggle] kernel ready: {out}")
 
 
+def build_kernel_100m(ckpt_dataset: str | None = None, target_tokens: int = 1_000_000_000,
+                      max_hours: float = 8.0) -> None:
+    """100M 'tiny DeepSeek' run: build the mixed corpus, then train, in one session.
+
+    Reuses the existing training loop. The corpus is written to /kaggle/working so
+    the same session can start training immediately; later sessions mount it as a
+    dataset and resume from a synced checkpoint.
+    """
+    out = KAGGLE / "kernel100m"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    resume = ""
+    if ckpt_dataset:
+        resume = f"""
+ckpts = glob.glob('/kaggle/input/**/latest.pt', recursive=True)
+if ckpts:
+    Path('runs/electron-100m').mkdir(parents=True, exist_ok=True)
+    shutil.copy(ckpts[0], 'runs/electron-100m/latest.pt')
+    print('resuming from', ckpts[0])
+"""
+    cells = [
+        _md("# Electron-100M — tiny DeepSeek, from scratch\n\n"
+            "Stream a mixed public corpus → 32k tokenizer → uint16 token files → "
+            "train the 100.68M Electron transformer. Every weight starts from random init."),
+        _code("""
+import os, sys, time, subprocess, json, glob, shutil
+from pathlib import Path
+
+os.chdir('/kaggle/working')
+hits = glob.glob('/kaggle/input/**/electron/train.py', recursive=True)
+assert hits, 'electron code dataset not mounted'
+PROJ = str(Path(hits[0]).parent.parent)
+sys.path.insert(0, PROJ)
+print('PROJ =', PROJ)
+
+import torch
+print('torch', torch.__version__, 'cuda', torch.cuda.is_available())
+if torch.cuda.is_available():
+    for i in range(torch.cuda.device_count()):
+        p = torch.cuda.get_device_properties(i)
+        print(f'GPU {i}: {p.name}, {p.total_memory/1e9:.1f} GB')
+"""),
+        _md("## Step 1 — dependencies\n`datasets` for streaming the public text sources."),
+        _code("""
+import subprocess, sys
+subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-U', 'datasets', 'huggingface_hub'], check=False)
+import datasets
+print('datasets', datasets.__version__)
+"""),
+        _md("## Step 2 — mixed corpus + 32k tokenizer\n70% FineWeb-Edu, 15% Python-Edu, 10% TinyStories, 5% Cosmopedia-v2. "
+            "Streams documents and writes uint16 token files (never stores the raw text)."),
+        _code(f"""
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1')
+r = subprocess.run([sys.executable, f'{{PROJ}}/scripts/build_corpus.py',
+                    '--out', 'data100m',
+                    '--target-tokens', '{target_tokens}',
+                    '--val-tokens', '20000000',
+                    '--vocab-size', '32768'], env=env)
+print('corpus exit code:', r.returncode)
+print(Path('data100m/stats.json').read_text()[:2500] if Path('data100m/stats.json').exists() else 'NO STATS')
+"""),
+        _md("## Step 3 — train the 100M model\nResumable loop; the validation byte count enables tokenizer-independent bits-per-byte."),
+        _code(f"""
+{resume}
+cfg = json.loads(Path(f'{{PROJ}}/configs/electron-100m.json').read_text())
+stats = json.loads(Path('data100m/stats.json').read_text())
+cfg['train'].update({{
+    'data': 'data100m/train.bin',
+    'val_data': 'data100m/val.bin',
+    'tokenizer': 'data100m/tokenizer.json',
+    'val_bytes': stats['val_bytes'],
+}})
+Path('config_kaggle_100m.json').write_text(json.dumps(cfg, indent=2))
+
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1')
+r = subprocess.run([sys.executable, '-m', 'electron.train',
+                    '--config', 'config_kaggle_100m.json',
+                    '--out', 'runs/electron-100m',
+                    '--max-hours', '{max_hours}'], env=env)
+print('training exit code:', r.returncode)
+"""),
+        _md("## Step 4 — metrics & samples"),
+        _code("""
+for name in ('metrics.csv', 'samples.txt', 'final_samples.txt'):
+    p = Path('runs/electron-100m') / name
+    if p.exists():
+        print(f'===== {name} =====')
+        print(p.read_text()[-4000:])
+"""),
+    ]
+
+    nb = {
+        "cells": cells,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python", "version": "3.11"},
+        },
+        "nbformat": 4, "nbformat_minor": 5,
+    }
+    (out / "train100m_kaggle.ipynb").write_text(json.dumps(nb, indent=1))
+    sources = [f"{USERNAME}/electron-code"] + ([ckpt_dataset] if ckpt_dataset else [])
+    (out / "kernel-metadata.json").write_text(json.dumps({
+        "id": f"{USERNAME}/electron-train-100m",
+        "title": "Electron Train 100M",
+        "code_file": "train100m_kaggle.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_internet": True,
+        "dataset_sources": sources,
+        "competition_sources": [],
+        "kernel_sources": [],
+    }, indent=2))
+    print(f"[kaggle] 100M kernel ready: {out}")
+
+
 if __name__ == "__main__":
     build_dataset()
     build_kernel()
+    build_kernel_100m()
