@@ -91,9 +91,20 @@ TASKS = [
 
 
 def extract_code(text: str) -> str:
-    blocks = re.findall(r"```(?:python)?\s*\n(.*?)```", text, re.DOTALL)
+    """Pull the code out of a model response.
+
+    Handles Qwen-style  thinking blocks, multiple fences (picks the longest block,
+    which is the real solution rather than a short illustrative snippet), and
+    truncated/unclosed fences when the model runs out of tokens mid-code.
+    """
+    text = re.sub(r"<think\b[^>]*>.*?</think>", "", text, flags=re.DOTALL)
+    text = re.sub(r"^.*?</think>", "", text, flags=re.DOTALL) if "</think>" in text else text
+    blocks = re.findall(r"```(?:python|py)?[ \t]*\r?\n(.*?)```", text, re.DOTALL)
     if blocks:
-        return blocks[0]
+        return max(blocks, key=len)
+    m = re.search(r"```(?:python|py)?[ \t]*\r?\n(.*)", text, re.DOTALL)
+    if m:
+        return m.group(1)
     return text
 
 
@@ -124,7 +135,7 @@ def load_hf(model_path: str):
     ).to(device)
     model.eval()
 
-    def generate(prompt: str, max_new_tokens: int = 512) -> str:
+    def generate(prompt: str, max_new_tokens: int = 1024) -> str:
         text = f"{IM_START}user\n{prompt}{IM_END}\n{IM_START}assistant\n"
         ids = tok(text, return_tensors="pt").to(device)
         with torch.no_grad():
@@ -143,7 +154,7 @@ def load_llama(model_path: str):
 
     llm = Llama(model_path=model_path, n_ctx=4096, n_threads=8, verbose=False)
 
-    def generate(prompt: str, max_new_tokens: int = 512) -> str:
+    def generate(prompt: str, max_new_tokens: int = 1024) -> str:
         # Same ChatML prompt as the HF backend, so base/fine-tuned are compared fairly.
         text = f"{IM_START}user\n{prompt}{IM_END}\n{IM_START}assistant\n"
         out = llm.create_completion(
@@ -161,6 +172,7 @@ def main() -> None:
     ap.add_argument("--model", required=True)
     ap.add_argument("--out", default="eval_code.json")
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--max-new-tokens", type=int, default=1024)
     args = ap.parse_args()
 
     generate = load_hf(args.model) if args.backend == "hf" else load_llama(args.model)
@@ -169,7 +181,7 @@ def main() -> None:
     results = []
     t0 = time.time()
     for i, task in enumerate(tasks, 1):
-        out = generate(task["prompt"])
+        out = generate(task["prompt"], max_new_tokens=args.max_new_tokens)
         code = extract_code(out)
         ok, err = run_tests(code, task["tests"])
         results.append({"name": task["name"], "passed": ok, "error": err if not ok else "",
