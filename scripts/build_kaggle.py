@@ -263,7 +263,7 @@ except Exception as e:
     }
     (out / "finetune_kaggle.ipynb").write_text(json.dumps(nb, indent=1))
     (out / "kernel-metadata.json").write_text(json.dumps({
-        "id": f"{USERNAME}/electron-coder-sft",
+        "id": f"{USERNAME}/electron-coder-sft-1-7b",
         "title": "Electron Coder SFT 1.7B",
         "code_file": "finetune_kaggle.ipynb",
         "language": "python",
