@@ -31,6 +31,20 @@ repository, and their claims are kept separate.
 - Short agentic coding tasks: read code, propose edits, explain bugs
 - A drop-in model for OpenCode via `deploy/serve.py`
 
+## Uncensored variant
+
+A refusal-ablated ("abliterated") build is produced by `electron/ablate.py`: the merged
+fine-tune is run on AdvBench vs. Alpaca prompts, a per-layer refusal direction is extracted
+from the residual stream, and the attention/MLP output projections plus embeddings are
+orthogonalised against it (Arditi et al., 2024 — no retraining). Refusal rate on held-out
+harmful prompts is measured before/after and exported alongside the merged model as
+`electron-coder-1.7b-uncensored-Q4_K_M.gguf`.
+
+Caveat: this removes the learned refusal direction, not the model's knowledge or all refusal
+behaviour. Strong ablation can reduce coding/reasoning quality; the same 12-task code
+benchmark is run on the uncensored build to make any regression visible. Use it only for
+lawful work.
+
 ## Limitations
 
 - **Not** a frontier model: weaker than 7B–30B models on hard reasoning and long-horizon tasks.
