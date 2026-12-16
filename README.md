@@ -479,6 +479,19 @@ Write a Python function that merges two sorted lists.<|im_end|>
 RAM: ~1.5–2 GB at 4k context (Q4_K_M). That is the "lightweight, runs on low RAM" target —
 a 1.7B model that codes, calls tools, and fits on an 8 GB laptop.
 
+### Use it from OpenCode (OpenAI-compatible API)
+
+`deploy/serve.py` exposes the GGUF as an OpenAI-style endpoint, so it plugs into OpenCode or
+any other OpenAI client:
+
+```bash
+pip install llama-cpp-python fastapi uvicorn
+python deploy/serve.py --model deploy/electron-coder-1.7b-Q4_K_M.gguf --port 8000
+```
+
+Then configure a provider with base URL `http://localhost:8000/v1` and model
+`electron-coder-1.7b`. Streaming and non-streaming completions are both supported.
+
 Run the mini benchmark against either backend:
 
 ```bash
