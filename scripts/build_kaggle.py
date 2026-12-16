@@ -17,7 +17,7 @@ def build_dataset() -> None:
     out.mkdir(parents=True)
     zip_path = out / "electron_code.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for folder in ("electron", "configs"):
+        for folder in ("electron", "configs", "scripts"):
             for p in sorted((ROOT / folder).rglob("*")):
                 if p.is_file() and "__pycache__" not in p.parts:
                     z.write(p, p.relative_to(ROOT))
@@ -155,6 +155,130 @@ for name in ('samples.txt', 'final_samples.txt'):
     print(f"[kaggle] kernel ready: {out}")
 
 
+def build_finetune_kernel(base_model: str = "Qwen/Qwen3-1.7B", epochs: float = 2.0,
+                          max_hours: float = 8.0) -> None:
+    """Electron-Coder: LoRA SFT of a small open base -> GGUF Q4_K_M for low-RAM use."""
+    out = KAGGLE / "finetune"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    cells = [
+        _md("# Electron-Coder 1.7B — LoRA SFT + GGUF export\n\n"
+            f"Base model: `{base_model}` → curated agentic-coding / tool-calling / reasoning SFT → "
+            "merged fp16 → GGUF Q4_K_M for low-RAM devices."),
+        _code("""
+import os, sys, glob, json
+from pathlib import Path
+
+os.chdir('/kaggle/working')
+hits = glob.glob('/kaggle/input/**/electron/sft.py', recursive=True)
+assert hits, 'electron code dataset not mounted'
+PROJ = str(Path(hits[0]).parent.parent)
+sys.path.insert(0, PROJ)
+print('PROJ =', PROJ)
+
+import torch
+print('torch', torch.__version__, 'cuda', torch.cuda.is_available())
+if torch.cuda.is_available():
+    for i in range(torch.cuda.device_count()):
+        p = torch.cuda.get_device_properties(i)
+        print(f'GPU {i}: {p.name}, {p.total_memory/1e9:.1f} GB')
+"""),
+        _md("## Step 1 — install fine-tuning libraries\nKaggle's image may predate Qwen3 support; upgrade transformers/peft/datasets."),
+        _code("""
+import subprocess, sys
+r = subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-U',
+                    'transformers>=4.51.0', 'peft', 'accelerate', 'datasets', 'huggingface_hub', 'pyarrow'])
+print('pip exit code:', r.returncode)
+import transformers, peft, datasets
+print('transformers', transformers.__version__, '| peft', peft.__version__, '| datasets', datasets.__version__)
+"""),
+        _md("## Step 2 — build the SFT dataset\nFour open sources normalized to one chat schema: SWE-agent trajectories, Hermes tool-calling, OpenCodeReasoning-2, OpenThoughts-114k."),
+        _code("""
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1')
+r = subprocess.run([sys.executable, f'{PROJ}/scripts/build_sft_data.py', '--out', 'sft'], env=env)
+print('data build exit code:', r.returncode)
+print(Path('sft/stats.json').read_text() if Path('sft/stats.json').exists() else 'NO STATS')
+"""),
+        _md("## Step 3 — LoRA fine-tune\nAssistant-only loss, ChatML format, fp16 + GradScaler on T4, validation + sample generations, then merge."),
+        _code(f"""
+r = subprocess.run([sys.executable, '-m', 'electron.sft',
+                    '--model', '{base_model}',
+                    '--train', 'sft/train.jsonl', '--val', 'sft/val.jsonl',
+                    '--out', 'runs/coder-sft',
+                    '--epochs', '{epochs}', '--batch-size', '4', '--grad-accum', '4',
+                    '--max-seq-len', '1024', '--lr', '1e-4', '--lora-r', '16', '--lora-alpha', '32',
+                    '--max-hours', '{max_hours}'], env=env)
+print('sft exit code:', r.returncode)
+"""),
+        _md("## Step 4 — sample generations & metrics"),
+        _code("""
+for name in ('samples.txt', 'summary.json', 'metrics.csv'):
+    p = Path('runs/coder-sft') / name
+    if p.exists():
+        text = p.read_text()
+        print(f'===== {name} =====')
+        print(text[-3500:])
+"""),
+        _md("## Step 5 — export GGUF (Q4_K_M) for low-RAM laptops\nClone llama.cpp, convert the merged model to GGUF, build `llama-quantize`, quantize to Q4_K_M, then free disk."),
+        _code("""
+import subprocess, shutil, os
+try:
+    os.makedirs('gguf', exist_ok=True)
+    if not os.path.exists('llama.cpp'):
+        subprocess.run(['git', 'clone', '--depth', '1', 'https://github.com/ggml-org/llama.cpp', 'llama.cpp'], check=True)
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-r', 'llama.cpp/requirements.txt'], check=False)
+    f16 = 'gguf/electron-coder-1.7b-f16.gguf'
+    q4 = 'gguf/electron-coder-1.7b-Q4_K_M.gguf'
+    subprocess.run([sys.executable, 'llama.cpp/convert_hf_to_gguf.py', 'runs/coder-sft/merged',
+                    '--outtype', 'f16', '--outfile', f16], check=True)
+    subprocess.run(['cmake', '-S', 'llama.cpp', '-B', 'llama.cpp/build', '-DLLAMA_CURL=OFF', '-DGGML_NATIVE=OFF'], check=True)
+    subprocess.run(['cmake', '--build', 'llama.cpp/build', '--target', 'llama-quantize', '-j', '4'], check=True)
+    qbin = 'llama.cpp/build/bin/llama-quantize'
+    if not os.path.exists(qbin):
+        qbin = 'llama.cpp/llama-quantize'
+    subprocess.run([qbin, f16, q4, 'Q4_K_M'], check=True)
+    print('GGUF files:', [(f, round(os.path.getsize('gguf/' + f) / 1e6, 1)) for f in os.listdir('gguf')])
+    if os.path.exists(q4) and os.path.getsize(q4) > 100e6:
+        # keep output small: the adapter + Q4_K_M are enough; merged/f16 can be re-derived
+        shutil.rmtree('llama.cpp', ignore_errors=True)
+        if os.path.exists(f16):
+            os.remove(f16)
+        shutil.rmtree('runs/coder-sft/merged', ignore_errors=True)
+        print('cleaned build artifacts to keep output small')
+except Exception as e:
+    import traceback; traceback.print_exc()
+    print('GGUF export failed:', type(e).__name__, e)
+"""),
+    ]
+
+    nb = {
+        "cells": cells,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python", "version": "3.11"},
+        },
+        "nbformat": 4, "nbformat_minor": 5,
+    }
+    (out / "finetune_kaggle.ipynb").write_text(json.dumps(nb, indent=1))
+    (out / "kernel-metadata.json").write_text(json.dumps({
+        "id": f"{USERNAME}/electron-coder-sft",
+        "title": "Electron Coder SFT 1.7B",
+        "code_file": "finetune_kaggle.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_internet": True,
+        "dataset_sources": [f"{USERNAME}/electron-code"],
+        "competition_sources": [],
+        "kernel_sources": [],
+    }, indent=2))
+    print(f"[kaggle] finetune kernel ready: {out}")
+
+
 if __name__ == "__main__":
     build_dataset()
     build_kernel()
+    build_finetune_kernel()
