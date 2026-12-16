@@ -6,3 +6,7 @@ runs/
 kaggle_output/
 *.bin
 *.pt
+
+# local model artifacts
+deploy/*.gguf
+*.gguf

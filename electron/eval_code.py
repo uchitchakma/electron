@@ -144,11 +144,13 @@ def load_llama(model_path: str):
     llm = Llama(model_path=model_path, n_ctx=4096, n_threads=8, verbose=False)
 
     def generate(prompt: str, max_new_tokens: int = 512) -> str:
-        out = llm.create_chat_completion(
-            messages=[{"role": "user", "content": prompt}],
-            max_tokens=max_new_tokens, temperature=0.0, top_p=1.0,
+        # Same ChatML prompt as the HF backend, so base/fine-tuned are compared fairly.
+        text = f"{IM_START}user\n{prompt}{IM_END}\n{IM_START}assistant\n"
+        out = llm.create_completion(
+            text, max_tokens=max_new_tokens, temperature=0.0, top_p=1.0,
+            stop=[IM_END, IM_START],
         )
-        return out["choices"][0]["message"]["content"]
+        return out["choices"][0]["text"].split(IM_END)[0]
 
     return generate
 
