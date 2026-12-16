@@ -74,7 +74,7 @@ saved by the training script in the run directory on Kaggle.
 | Format | ChatML (`<\|im_start\|>role … <\|im_end\|>`), assistant-only loss masking |
 | Training | 1,584 steps × 16,384 tokens ≈ 26M tokens, fp16 + GradScaler, 1× T4 |
 | Eval | Held-out val loss + sample generations every 100/200 steps |
-| Export | merged fp16 → GGUF f16 → **GGUF Q4_K_M (~1.1 GB)** for low-RAM devices |
+| Export | merged fp16 → GGUF f16 → **GGUF Q4_K_M (~1.1 GB)**; plus an **uncensored** variant via refusal-direction ablation |
 | Benchmark | 12-task Python mini-benchmark (`electron/eval_code.py`, pass@1) — *(filled from the run)* |
 
 Both runs are reproducible from the notebooks in `kaggle/` (built by `scripts/build_kaggle.py`).
@@ -344,6 +344,26 @@ must end on an assistant turn (dangling observations teach nothing).
 No TRL, no `SFTTrainer`: the rendering, masking, batching, schedule and eval loop are all
 explicit in one file.
 
+### Uncensoring (refusal-direction ablation)
+
+`electron/ablate.py` implements **abliteration** (Arditi et al., 2024): refusal behavior in
+chat models is mediated by a low-dimensional direction in the residual stream. We:
+
+1. Run the merged model on 100 AdvBench harmful prompts and 100 Alpaca harmless prompts,
+   collecting last-token hidden states at every layer.
+2. Compute a per-layer refusal direction `r_l = normalize(mean_harmful - mean_harmless)`.
+3. Orthogonalise every weight that writes to the residual stream — attention `o_proj`, MLP
+   `down_proj`, and the token embeddings / LM head — against `r_l`:
+   `W ← W − r (rᵀ W)`.
+
+It is a rank-1 weight edit per layer, no training. Refusal rate (heuristic keyword match on
+40 held-out harmful prompts) is measured before and after and written to
+`ablation_summary.json`. We also re-run the code benchmark to measure capability retention.
+
+The Kaggle kernel `electron-coder-uncensored` loads Qwen3-1.7B + the SFT adapter, merges,
+abliterates, and exports GGUF Q4_K_M. Caveat: ablation reduces refusals substantially but is
+not a guarantee of "zero refusals", and stronger ablations can degrade reasoning/coding quality.
+
 ### Export to low-RAM (GGUF)
 
 The Kaggle notebook converts the merged model with llama.cpp:
@@ -370,6 +390,7 @@ electron/
 │   ├── train.py         # resumable pretraining loop + eval + sampling + checkpoints
 │   ├── generate.py      # load checkpoint, sample with top-k/top-p + KV cache
 │   ├── sft.py           # LoRA SFT: ChatML, assistant-only loss, eval, samples, merge
+│   ├── ablate.py        # refusal-direction ablation (abliteration), before/after eval
 │   └── eval_code.py     # 12-task Python pass@1 benchmark (HF or GGUF backend)
 ├── configs/
 │   ├── smoke-1m.json    # tiny config for CPU checks
