@@ -1,0 +1,15 @@
+{
+  "id": "uchitchakma/electron-train-25m",
+  "title": "Electron Train 25M",
+  "code_file": "train_kaggle.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "uchitchakma/electron-code"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

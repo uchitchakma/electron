@@ -51,7 +51,13 @@ def make_autocast(device: torch.device, dtype: str):
     if device.type != "cuda":
         return None, None
     if dtype == "auto":
-        dtype = "bf16" if torch.cuda.is_bf16_supported() else "fp16"
+        # Native bf16 needs Ampere+ (compute capability >= 8.0). T4 is 7.5, and
+        # torch.cuda.is_bf16_supported() may still say True via emulation, which is slow.
+        native_bf16 = (
+            torch.cuda.is_bf16_supported()
+            and torch.cuda.get_device_capability(device)[0] >= 8
+        )
+        dtype = "bf16" if native_bf16 else "fp16"
     if dtype == "bf16":
         return (lambda: torch.autocast("cuda", dtype=torch.bfloat16)), None
     if dtype == "fp16":
@@ -128,6 +134,7 @@ def main() -> None:
     device = pick_device(args.device)
     autocast_factory, scaler = make_autocast(device, args.dtype)
     print(f"[train] device={device} dtype={args.dtype} "
+          f"gpu_capability={torch.cuda.get_device_capability(device) if device.type == 'cuda' else 'n/a'} "
           f"cuda_bf16={torch.cuda.is_bf16_supported() if device.type == 'cuda' else 'n/a'}")
 
     tokenizer = None
