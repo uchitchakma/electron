@@ -123,7 +123,7 @@ def run_tests(code: str, tests: str, timeout: int = 15) -> tuple[bool, str]:
 
 
 # --------------------------------------------------------------------------- backends
-def load_hf(model_path: str):
+def load_hf(model_path: str, no_think: bool = False):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -136,7 +136,9 @@ def load_hf(model_path: str):
     model.eval()
 
     def generate(prompt: str, max_new_tokens: int = 1024) -> str:
-        text = f"{IM_START}user\n{prompt}{IM_END}\n{IM_START}assistant\n"
+        # Qwen3-style non-thinking prefill: empty  block = answer directly.
+        think = " thinking\n\n</think>\n\n" if no_think else ""
+        text = f"{IM_START}user\n{prompt}{IM_END}\n{IM_START}assistant\n{think}"
         ids = tok(text, return_tensors="pt").to(device)
         with torch.no_grad():
             out = model.generate(
