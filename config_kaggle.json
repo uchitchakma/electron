@@ -1,0 +1,32 @@
+{
+  "model": {
+    "vocab_size": 4096,
+    "d_model": 512,
+    "n_layers": 8,
+    "n_heads": 8,
+    "n_kv_heads": 2,
+    "d_ff": 1408,
+    "max_seq_len": 512,
+    "rope_theta": 10000.0,
+    "tie_embeddings": true
+  },
+  "train": {
+    "data": "/kaggle/working/data/train.bin",
+    "val_data": "/kaggle/working/data/val.bin",
+    "tokenizer": "/kaggle/working/data/tokenizer.json",
+    "seq_len": 512,
+    "batch_size": 32,
+    "grad_accum": 2,
+    "lr": 0.0006,
+    "min_lr_ratio": 0.1,
+    "warmup_steps": 200,
+    "max_steps": 14000,
+    "weight_decay": 0.1,
+    "grad_clip": 1.0,
+    "eval_interval": 500,
+    "ckpt_interval": 500,
+    "log_interval": 20,
+    "sample_interval": 1000,
+    "sample_tokens": 100
+  }
+}

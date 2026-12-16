@@ -58,7 +58,7 @@ specialize a strong small open base with our own data, training and packaging.
 | Optimizer | AdamW (β=0.9, 0.95), weight decay 0.1, cosine LR with warmup |
 | Throughput | ~49k tokens/s on one T4 (~2.5 h for 459M tokens) |
 | Checkpoint @ 1,000 steps | val_loss **1.647** / perplexity **5.19** |
-| Final metrics | Val loss / perplexity: *(filled from the run)* |
+| Final metrics | 14,000/14,000 steps · 458.8M tokens · **best val_loss 1.1526** (perplexity **3.17**) |
 | Sample output | See [Sample generations](#sample-generations) |
 
 The run is resumable: `latest.pt`, `best.pt`, `final.pt`, `metrics.csv` and `samples.txt` are
@@ -298,8 +298,23 @@ GPU 0 used for training; ~12 h max session; `--max-hours 9` stops gracefully and
 
 ### Sample generations
 
-*(filled from the Kaggle run: see `samples.txt` for the progression and `final_samples.txt`
-for the final model; the README will be updated with the excerpt once the run finishes.)*
+Final model (`best.pt`, step 14,000, val_loss 1.1526), temperature 0.8 / top-k 50 / top-p 0.95:
+
+> **Once upon a time,** there was a little girl called Lucy. She was three years old.
+> One day, Lucy saw a very special box. Inside the box was a toy. Lucy was so excited to
+> have the toy. Lucy's mom said: "Would you like to share the toy?" Lucy smiled and said:
+> "Yes, please!" So Lucy and her mom took the toy and both of them felt so happy and they
+> hugged each other tight.
+
+> **Tom was very sad because** he could not play with his friends. He walked back to his
+> house. Tom's mom saw him and asked, "What happened, Tom?" Tom told his mom about the
+> broken toy. His mom said, "We need to replace the toy." Tom was sad, but he understood.
+> The next day, Tom's friend, Sam, came to play. They played with the toy and had lots of
+> fun. Tom was happy that his mom replaced the broken toy.
+
+The progression is in `samples.txt` (every 1,000 steps): at step 1,000 (val 1.647) the
+stories already have grammar but drift in topic; by the final steps they stay coherent
+across a full paragraph.
 
 ### Try it in the browser (`electron/serve_tiny.py`)
 

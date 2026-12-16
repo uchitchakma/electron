@@ -159,6 +159,38 @@ better at 5B.
 - Exact Hugging Face dataset config names and streaming API details.
 - How to shard/parallelize tokenization (the 25M pipeline uses `tokenize_file` with workers).
 - Kaggle disk management strategy during streaming.
+
+## Resolved during the builder check (2026-12-17)
+
+1. **Comparing against the 25M baseline.** Per-token perplexity is not comparable across
+   tokenizers. All models are scored in **bits-per-byte** on the same held-out text slice
+   (`bpb = loss_tokens * tokens / bytes`), which is tokenizer-independent. The 25M baseline is
+   evaluated on the new mixed validation text with its own 4k tokenizer. The new run keeps its
+   data in a separate directory (`data100m/`); the 25M tokenizer and `train.bin` are never
+   overwritten and are archived in `runs/electron-25m/`.
+2. **Throughput and memory are measured before committing.** First Kaggle session is a
+   profiling run (~200M tokens) at seq 1024, micro-batch 16. Fallbacks in order: micro-batch 8
+   with grad-accum 8, gradient checkpointing, seq 512. The token target is re-planned from the
+   measured tok/s, not assumed.
+3. **One cosine schedule over the full 76,294 steps.** The 1B-token checkpoint is a mid-schedule
+   evaluation gate; the optimizer/LR state resumes exactly (LR is a function of the global
+   step), so there is no LR jump and no second schedule.
+4. **Checkpoint sync stays a local, documented step for now.** The kernel cannot be given
+   Kaggle credentials safely by default. `sync_checkpoint.py` runs between sessions; automating
+   it inside the kernel is a later option if the user wants to hand over API access.
+5. **The code benchmark gets an `electron` backend.** `eval_code.py` loads an Electron
+   checkpoint + tokenizer and uses the same raw ChatML-style prompt. Success is reported as
+   **syntax-valid rate and tests-passed fraction**, not only binary pass@1, since 0/12 is
+   expected at this scale.
+6. **MTP protocol.** A shared dense checkpoint is trained to 500M tokens; then two 250M-token
+   continuations (dense vs. MTP) use identical data order and schedule. The MTP head is a
+   separate linear head initialized from the LM head, trained with weight 0.3, and discarded at
+   inference.
+7. **Encoding speed is measured up front.** Before building the full corpus, encode a 5 MB
+   sample and measure tokens/s. If it is below ~1M tok/s, drop to 16k vocabulary or optimize
+   the merge loop; this is decided before any multi-hour tokenization run.
+
+After these, no question is left that only the user can answer.
 - Whether MTP is implemented as an extra head on the last hidden state or a full
   sequential block (a simplified head is the plan).
 
