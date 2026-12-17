@@ -107,15 +107,18 @@ def load_checkpoint(path: Path, model: Electron, optimizer, device) -> dict:
     model.load_state_dict(ckpt["model"])
     saved_groups = [len(g["params"]) for g in ckpt["optimizer"]["param_groups"]]
     live_groups = [len(g["params"]) for g in optimizer.param_groups]
-    if saved_groups != live_groups:
-        print(f"[train] WARNING: optimizer groups differ (saved {saved_groups} vs live "
-              f"{live_groups}); keeping a fresh optimizer")
-    else:
+    print(f"[train] ckpt step {ckpt.get('step')} optimizer groups saved={saved_groups} "
+          f"live={live_groups}")
+    try:
         optimizer.load_state_dict(ckpt["optimizer"])
         for state in optimizer.state.values():
             for k, v in state.items():
                 if isinstance(v, torch.Tensor):
                     state[k] = v.to(device)
+    except Exception as e:
+        # Losing AdamW moments is far cheaper than losing the whole session.
+        print(f"[train] WARNING: optimizer restore failed ({type(e).__name__}: {e}); "
+              f"continuing with a fresh optimizer")
     return ckpt
 
 
