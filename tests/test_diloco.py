@@ -116,3 +116,12 @@ def test_ema_update():
     assert torch.allclose(ema_update(None, a, 0.6)["w"], a["w"])
     out = ema_update(a, b, 0.5)
     assert torch.allclose(out["w"], torch.tensor([2.0, 4.0]))
+
+
+def test_warmup_lr():
+    from electron.diloco import warmup_lr
+
+    assert warmup_lr(0, 100, 1e-3) == 1e-4   # 10-step warmup
+    assert warmup_lr(9, 100, 1e-3) == 1e-3
+    assert warmup_lr(50, 100, 1e-3) == 1e-3
+    assert warmup_lr(0, 5, 1e-3) == 1e-3     # at least one warmup step

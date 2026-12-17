@@ -69,6 +69,12 @@ def weighted_average(deltas: list[dict], weights: list[float]) -> dict:
     return out
 
 
+def warmup_lr(step: int, steps: int, base_lr: float, warmup_frac: float = 0.1) -> float:
+    """Linear warmup then constant: avoids destabilising a mid-training checkpoint."""
+    warmup = max(1, int(steps * warmup_frac))
+    return base_lr * min(1.0, (step + 1) / warmup)
+
+
 def effective_weight(steps: int, worker_round: int, current_round: int,
                      stale_decay: float = 1.0) -> float:
     """Down-weight late workers instead of dropping them."""
@@ -185,6 +191,8 @@ def worker_train(global_dir: str | Path, data: str, out: str | Path, worker_id: 
     first_loss = last_loss = None
     t0 = time.time()
     for i in range(steps):
+        for group in opt.param_groups:
+            group["lr"] = warmup_lr(i, steps, lr)
         x, y = ds.get_batch(batch_size, dev)
         with autocast(dev):
             _, loss, _ = model(x, y)
