@@ -97,6 +97,22 @@ def sample(model: Electron, tokenizer, prompts: list[str], device, max_new_token
     return out_texts
 
 
+def load_checkpoint(path: Path, model: Electron, optimizer, device) -> dict:
+    """Restore a checkpoint device-independently.
+
+    map_location must be CPU: torch cannot restore storages tagged with an XLA
+    (or other non-CPU) device. Optimizer state is moved to `device` afterwards.
+    """
+    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    model.load_state_dict(ckpt["model"])
+    optimizer.load_state_dict(ckpt["optimizer"])
+    for state in optimizer.state.values():
+        for k, v in state.items():
+            if isinstance(v, torch.Tensor):
+                state[k] = v.to(device)
+    return ckpt
+
+
 def save_checkpoint(path: Path, model: Electron, optimizer, step: int, tokens_seen: int,
                     best_val: float, cfg: dict) -> None:
     torch.save({
@@ -172,9 +188,7 @@ def main() -> None:
     tokens_seen = 0
     best_val = float("inf")
     if args.resume and (out_dir / "latest.pt").exists():
-        ckpt = torch.load(out_dir / "latest.pt", map_location=device)
-        model.load_state_dict(ckpt["model"])
-        optimizer.load_state_dict(ckpt["optimizer"])
+        ckpt = load_checkpoint(out_dir / "latest.pt", model, optimizer, device)
         step = ckpt["step"]
         tokens_seen = ckpt["tokens_seen"]
         best_val = ckpt.get("best_val", float("inf"))

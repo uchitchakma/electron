@@ -115,3 +115,25 @@ def test_bits_per_byte():
     assert abs(bits_per_byte(math.log(8), 100, 400) - 0.75) < 1e-9
     assert math.isnan(bits_per_byte(1.0, 0, 10))
     assert math.isnan(bits_per_byte(1.0, 10, 0))
+
+
+def test_resume_checkpoint_roundtrip(tmp_path):
+    from electron.train import load_checkpoint
+
+    model = Electron(_tiny_cfg())
+    opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+    x = torch.randint(0, 512, (2, 8))
+    _, loss, _ = model(x, x)
+    loss.backward()
+    opt.step()
+    path = tmp_path / "latest.pt"
+    torch.save({"model": model.state_dict(), "optimizer": opt.state_dict(),
+                "step": 7, "tokens_seen": 1234, "best_val": 1.5,
+                "config": {"model": {}, "train": {}}}, path)
+
+    model2 = Electron(_tiny_cfg())
+    opt2 = torch.optim.AdamW(model2.parameters(), lr=1e-3)
+    ck = load_checkpoint(path, model2, opt2, torch.device("cpu"))
+    assert ck["step"] == 7
+    assert len(opt2.state) == len(opt.state)
+    assert all(torch.equal(a, b) for a, b in zip(model.parameters(), model2.parameters()))
