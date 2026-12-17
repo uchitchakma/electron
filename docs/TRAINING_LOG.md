@@ -40,7 +40,10 @@ years old. One day, Lucy saw a very special box. Inside the box was a toy..."*
 | Session | Kernel version | Steps | Tokens | Result | Stop reason |
 |---|---|---|---|---|---|
 | 1 | v2 | 0 → 5,897 | 386.5M | best val_loss **3.2564** (ppl 25.96), bpb **1.0346** @ step 5,000 | `--max-hours 8` |
-| 2 | v4 | resume at 5,897 | in progress | — | `--max-hours 11` |
+| 2 | v4 | 5,897 → 13,360 | +488.9M (**875.6M** total) | best val_loss **2.9581** (ppl 19.27), bpb **0.9398** @ step 13,000 | 11h cap |
+
+The 100M model writes coherent short stories at 875.6M tokens
+(`final_samples.txt`); it is still a base text model, not a chat model.
 
 Throughput ~13.5k tokens/s. A T4 OOM at micro-batch 16 was fixed with batch 8 × accum 8 and `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`.
 
