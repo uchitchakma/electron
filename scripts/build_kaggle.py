@@ -155,7 +155,8 @@ for name in ('samples.txt', 'final_samples.txt'):
     print(f"[kaggle] kernel ready: {out}")
 
 
-def build_kernel_100m(ckpt_dataset: str | None = None, target_tokens: int = 1_000_000_000,
+def build_kernel_100m(ckpt_dataset: str | None = None, corpus_dataset: str | None = None,
+                      target_tokens: int = 1_000_000_000,
                       max_hours: float = 8.0) -> None:
     """100M 'tiny DeepSeek' run: build the mixed corpus, then train, in one session.
 
@@ -176,6 +177,27 @@ if ckpts:
     Path('runs/electron-100m').mkdir(parents=True, exist_ok=True)
     shutil.copy(ckpts[0], 'runs/electron-100m/latest.pt')
     print('resuming from', ckpts[0])
+"""
+    if corpus_dataset:
+        corpus_src = """
+found = glob.glob('/kaggle/input/**/train.bin', recursive=True)
+assert found, 'corpus dataset not mounted'
+src = Path(found[0]).parent
+Path('data100m').mkdir(exist_ok=True)
+for name in ('train.bin', 'val.bin', 'tokenizer.json', 'stats.json'):
+    if (src / name).exists():
+        shutil.copy(src / name, Path('data100m') / name)
+print('corpus mounted from', src)
+"""
+    else:
+        corpus_src = f"""
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1')
+r = subprocess.run([sys.executable, f'{{PROJ}}/scripts/build_corpus.py',
+                    '--out', 'data100m',
+                    '--target-tokens', '{target_tokens}',
+                    '--val-tokens', '20000000',
+                    '--vocab-size', '32768'], env=env)
+print('corpus exit code:', r.returncode)
 """
     cells = [
         _md("# Electron-100M — tiny DeepSeek, from scratch\n\n"
@@ -209,13 +231,7 @@ print('datasets', datasets.__version__)
         _md("## Step 2 — mixed corpus + 32k tokenizer\n70% FineWeb-Edu, 15% Python-Edu, 10% TinyStories, 5% Cosmopedia-v2. "
             "Streams documents and writes uint16 token files (never stores the raw text)."),
         _code(f"""
-env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1')
-r = subprocess.run([sys.executable, f'{{PROJ}}/scripts/build_corpus.py',
-                    '--out', 'data100m',
-                    '--target-tokens', '{target_tokens}',
-                    '--val-tokens', '20000000',
-                    '--vocab-size', '32768'], env=env)
-print('corpus exit code:', r.returncode)
+{corpus_src}
 print(Path('data100m/stats.json').read_text()[:2500] if Path('data100m/stats.json').exists() else 'NO STATS')
 """),
         _md("## Step 3 — train the 100M model\nResumable loop; the validation byte count enables tokenizer-independent bits-per-byte."),
@@ -236,6 +252,7 @@ env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1',
 r = subprocess.run([sys.executable, '-m', 'electron.train',
                     '--config', 'config_kaggle_100m.json',
                     '--out', 'runs/electron-100m',
+                    '--resume',
                     '--max-hours', '{max_hours}'], env=env)
 print('training exit code:', r.returncode)
 """),
@@ -258,7 +275,10 @@ for name in ('metrics.csv', 'samples.txt', 'final_samples.txt'):
         "nbformat": 4, "nbformat_minor": 5,
     }
     (out / "train100m_kaggle.ipynb").write_text(json.dumps(nb, indent=1))
-    sources = [f"{USERNAME}/electron-code"] + ([ckpt_dataset] if ckpt_dataset else [])
+    sources = [f"{USERNAME}/electron-code"]
+    for ds in (corpus_dataset, ckpt_dataset):
+        if ds:
+            sources.append(ds)
     (out / "kernel-metadata.json").write_text(json.dumps({
         "id": f"{USERNAME}/electron-train-100m",
         "title": "Electron Train 100M",

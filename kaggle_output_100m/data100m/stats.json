@@ -1,0 +1,38 @@
+{
+  "train_tokens": 1000000000,
+  "val_tokens": 20000000,
+  "val_bytes": 90816207,
+  "vocab_size": 32768,
+  "sources": {
+    "HuggingFaceTB/smollm-corpus:fineweb-edu-dedup": {
+      "tokens": 765000067,
+      "documents": 730444,
+      "skipped_short": 0,
+      "skipped_long": 23,
+      "skipped_duplicate": 0
+    },
+    "HuggingFaceTB/smollm-corpus:python-edu": {
+      "tokens": 0,
+      "documents": 0,
+      "skipped_short": 0,
+      "skipped_long": 0,
+      "skipped_duplicate": 0
+    },
+    "roneneldan/TinyStories": {
+      "tokens": 152999160,
+      "documents": 693164,
+      "skipped_short": 11,
+      "skipped_long": 0,
+      "skipped_duplicate": 40302
+    },
+    "HuggingFaceTB/smollm-corpus:cosmopedia-v2": {
+      "tokens": 102000773,
+      "documents": 137741,
+      "skipped_short": 106,
+      "skipped_long": 0,
+      "skipped_duplicate": 51
+    }
+  },
+  "seconds": 1205.2,
+  "tokens_per_second": 846321
+}

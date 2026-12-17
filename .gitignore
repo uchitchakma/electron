@@ -10,3 +10,4 @@ kaggle_output/
 # local model artifacts
 deploy/*.gguf
 *.gguf
+kaggle_ckpt/
