@@ -27,11 +27,42 @@ years old. One day, Lucy saw a very special box. Inside the box was a toy..."*
 |---|---|
 | Design | `docs/superpowers/specs/2026-12-17-tiny-deepseek-design.md` |
 | Plan | `docs/superpowers/plans/2026-12-17-tiny-deepseek-100m.md` |
-| Model | `configs/electron-100m.json` — 100.68M params, 12 layers, 768 width, 12 heads, 4 KV heads, 32,768 vocab, 1024 ctx |
-| Data | 70% FineWeb-Edu, 15% Python-Edu, 10% TinyStories, 5% Cosmopedia-v2 |
-| Schedule | 1B tokens first (15,259 steps × 65,536 tokens), then resume to 5B |
-| Hardware | 1× Kaggle T4, fp16 + GradScaler, resumable across sessions |
-| Status | planned / starting |
+| Model | `configs/electron-100m.json` — 100.68M params (75.52M non-embedding), 12 layers, 768 width, 12 heads, 4 KV heads, 32,768 vocab (32,509 merges), 1024 ctx |
+| Tokenizer | our byte-level BPE, 32,768 vocab; merges learned with the Rust `tokenizers` trainer then replayed into our own format (10.9 s) |
+| Data | 70% FineWeb-Edu, 15% Python-Edu, 10% TinyStories, 5% Cosmopedia-v2 (planned shares) |
+| Actual mix | FineWeb-Edu 765.0M (76.5%), TinyStories 153.0M (15.3%), Cosmopedia-v2 102.0M (10.2%), Python-Edu **0** (source yielded no documents) |
+| Corpus | 1.000B train + 20.0M val tokens; 90.8MB of validation text → val_bytes for bits-per-byte |
+| Hardware | 1× Kaggle Tesla T4, fp16 + GradScaler, batch 8 × grad-accum 8 × seq 1024 = 65,536 tokens/step |
+| Schedule | single cosine over 15,259 steps (1B tokens), AdamW, warmup 1,000, lr 6e-4 |
+
+### Sessions
+
+| Session | Kernel version | Steps | Tokens | Result | Stop reason |
+|---|---|---|---|---|---|
+| 1 | v2 | 0 → 5,897 | 386.5M | best val_loss **3.2564** (ppl 25.96), bpb **1.0346** @ step 5,000 | `--max-hours 8` |
+| 2 | v4 | resume at 5,897 | in progress | — | `--max-hours 11` |
+
+Throughput ~13.5k tokens/s. A T4 OOM at micro-batch 16 was fixed with batch 8 × accum 8 and `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`.
+
+### Artifacts
+
+- Local: `kaggle_output_100m/` (run 1 outputs), `kaggle_ckpt/latest.pt`
+- Kaggle datasets: `uchitchakma/electron-ckpt` (checkpoint), `uchitchakma/electron-corpus` (tokenized corpus)
+- Kaggle kernels: `uchitchakma/electron-train-100m`
+- GitHub: code, configs, design and plan
+
+## Where the records live
+
+| Record | Location |
+|---|---|
+| Run history (this file) | `docs/TRAINING_LOG.md` |
+| Full training curves | `metrics.csv` inside each run directory |
+| Generated text over time | `samples.txt`, `final_samples.txt` |
+| Exact hyperparameters | `config.json` saved next to each checkpoint |
+| Model configs | `configs/*.json` |
+| Design decisions | `docs/superpowers/specs/` |
+| Implementation plans | `docs/superpowers/plans/` |
+| Weights | `runs/`, Kaggle kernel outputs, Kaggle datasets (gitignored: too large for git) |
 
 ## Planned ladder
 
