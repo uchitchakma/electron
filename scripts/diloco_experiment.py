@@ -34,6 +34,8 @@ def main() -> None:
     ap.add_argument("--seq-len", type=int, default=128)
     ap.add_argument("--inner-lr", type=float, default=3e-4)
     ap.add_argument("--outer-lr", type=float, default=0.7)
+    ap.add_argument("--beta", type=float, default=0.9)
+    ap.add_argument("--val-batches", type=int, default=10)
     args = ap.parse_args()
 
     out = Path(args.out)
@@ -68,8 +70,8 @@ def main() -> None:
                          seq_len=args.seq_len, lr=args.inner_lr, device="cpu",
                          seed=1000 * r + w)
         next_dir = out / f"round_{r + 1:03d}"
-        meta = coord(round_dir, next_dir, outer_lr=args.outer_lr, beta=0.9,
-                     stale_decay=0.8, val_data=args.val, val_batches=5,
+        meta = coord(round_dir, next_dir, outer_lr=args.outer_lr, beta=args.beta,
+                     stale_decay=0.8, val_data=args.val, val_batches=args.val_batches,
                      seq_len=args.seq_len)
         print(f"{meta['round']:>5} {meta['val_before']:>10.4f} {meta['val_after']:>10.4f} "
               f"{str(meta['accepted']):>9} {meta['tokens_seen']:>12,}")

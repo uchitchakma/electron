@@ -10,6 +10,12 @@ Build a from-scratch language model that borrows DeepSeek's *ideas* at a scale o
 hardware can actually train, and grow it slowly over weeks instead of pretending we can
 train a 671B MoE on a Kaggle T4.
 
+The north star is a **tiny but powerful** model: an agentic coding assistant that can do
+real project work (web apps, multi-file edits) while staying light enough to run on an
+8 GB laptop. Parameters and tokens are records, not the goal; capability is. Today's rungs
+(25M, 100M) are steps toward that, and the honest ceiling of free-compute from-scratch
+training is around 1B; a 2B-class model would need rented GPUs.
+
 The model must be ours end to end: our tokenizer, our architecture, our training loop,
 our weights. No base-model fine-tuning.
 

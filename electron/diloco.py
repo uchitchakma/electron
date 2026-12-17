@@ -119,7 +119,10 @@ def _eval_state(state: dict, cfg: dict, val_data: str, seq_len: int, batches: in
 
 def outer_step(global_state: dict, pseudo_grad: dict, momentum: dict | None,
                outer_lr: float, beta: float = 0.9) -> tuple[dict, dict]:
-    """Nesterov-momentum outer optimizer step (one per round)."""
+    """Nesterov-momentum outer optimizer step (one per round).
+
+    Worker deltas are already descent *updates*, so the server adds them.
+    """
     momentum = momentum or {}
     new_momentum, new_state = {}, {}
     for k, p in global_state.items():
@@ -127,7 +130,7 @@ def outer_step(global_state: dict, pseudo_grad: dict, momentum: dict | None,
         m = beta * momentum.get(k, torch.zeros_like(g)) + g
         new_momentum[k] = m
         direction = g + beta * m
-        new_state[k] = (p.float() - outer_lr * direction).to(p.dtype)
+        new_state[k] = (p.float() + outer_lr * direction).to(p.dtype)
     return new_state, new_momentum
 
 

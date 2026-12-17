@@ -47,8 +47,8 @@ def test_outer_step_nesterov_first_step():
     p = {"w": torch.zeros(2)}
     g = {"w": torch.tensor([1.0, -1.0])}
     new, mom = outer_step(p, g, None, outer_lr=0.1, beta=0.9)
-    # first step: m = g, direction = g + beta*m = 1.9*g
-    assert torch.allclose(new["w"], -0.1 * 1.9 * g["w"])
+    # deltas are updates: first step adds 0.1 * (g + beta*m) = 0.1 * 1.9 * g
+    assert torch.allclose(new["w"], 0.1 * 1.9 * g["w"])
     assert torch.allclose(mom["w"], g["w"])
 
 
