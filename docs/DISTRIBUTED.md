@@ -1,0 +1,85 @@
+# Distributed training across free machines (EH-DiLoCo)
+
+Electron uses **EH-DiLoCo** (Elastic Heterogeneous DiLoCo) to pool several slow,
+different machines instead of needing one fast cluster. Each worker trains on its
+own copy for H steps; only the **weight difference** (delta) is exchanged per round.
+
+```
+ round r:  G_r  (global checkpoint)
+              │
+   ┌──────────┼───────────┐
+   ▼          ▼           ▼
+ worker A   worker B   worker C      train H_A / H_B / H_C steps independently
+ (T4)       (TPU)      (Colab)
+   │          │           │
+   └──── deltas + step counts ────┐
+                                  ▼
+                    coordinator: weighted average
+                    m = β·m + g ;  G_{r+1} = G_r − lr·(g + β·m)
+                    (optional: int8 deltas, validation gate)
+```
+
+Why it tolerates slow links: one model-sized transfer per round instead of one
+gradient transfer per step. Why it tolerates different hardware: workers never
+share a runtime, only files.
+
+## Round directory
+
+```
+round_000/
+  global.pt        # regular Electron checkpoint: {"model", "config"}
+  meta.json        # round, step, tokens_seen, workers
+  delta_w0.pt      # worker submissions (float32, CPU tensors)
+  worker_w0.json   # {"worker", "round", "steps", "tokens", "loss_first", "loss_last", ...}
+  momentum.pt      # outer optimizer state (written by coord)
+```
+
+## Commands
+
+```bash
+# 1) start round 0 from an existing checkpoint
+python -m electron.diloco init --ckpt runs/electron-100m/latest.pt --out rounds/000
+
+# 2) each worker (any machine, any accelerator) trains and submits
+python -m electron.diloco worker --global rounds/000 --data data100m/train.bin \
+    --out rounds/000 --worker-id kaggle-t4 --steps 500 --batch-size 8 --seq-len 1024
+
+# 3) coordinator aggregates into the next round
+python -m electron.diloco coord --round rounds/000 --out rounds/001 \
+    --outer-lr 0.7 --beta 0.9 --stale-decay 0.8 --compress \
+    --val-data data100m/val.bin --val-batches 10
+```
+
+Workers only need the round directory. Sync it with any shared mailbox: a
+private Hugging Face dataset repo (`huggingface-cli upload`), a GitHub release,
+an object bucket, or a shared drive. Nothing in the protocol assumes a fast link.
+
+## Hardening options (`coord`)
+
+| Flag | Effect |
+|---|---|
+| `--stale-decay 0.8` | late workers still contribute, down-weighted by rounds of staleness |
+| `--compress` | int8 deltas with per-worker error feedback (~4× smaller transfers) |
+| `--val-data ... --val-batches 10` | accept the round only if held-out loss improves; retry once at half outer LR, else reject |
+| `--outer-lr`, `--beta` | outer Nesterov optimizer (DiLoCo defaults: 0.7, 0.9) |
+
+## Heterogeneous workers
+
+Each worker reports `steps` and `tokens`; the coordinator weights deltas by
+steps. Fast workers simply do more steps per round. A worker that misses a
+round can submit late and is weighted by `--stale-decay`.
+
+## Device support
+
+`electron/backends.py` abstracts CUDA, TPU (XLA), MPS and CPU: device selection,
+autocast (bf16 on TPU, fp16 on T4), `xm.optimizer_step`, and `xm.mark_step`.
+The protocol files are plain CPU float32, so a TPU worker and a CUDA worker can
+submit deltas to the same round.
+
+## Caveats
+
+- Sharing accounts across people can violate Kaggle's terms; friends running
+  their own sessions under their own accounts is the safer arrangement.
+- Quality can degrade if workers drift too far apart (sync interval too long) or
+  if data order differs wildly; the validation gate is the safety net.
+- More workers reduce wall-clock, not the total compute needed.
