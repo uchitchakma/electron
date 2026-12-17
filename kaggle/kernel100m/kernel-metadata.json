@@ -8,9 +8,7 @@
   "enable_gpu": true,
   "enable_internet": true,
   "dataset_sources": [
-    "uchitchakma/electron-code",
-    "uchitchakma/electron-corpus",
-    "uchitchakma/electron-ckpt"
+    "uchitchakma/electron-code"
   ],
   "competition_sources": [],
   "kernel_sources": []

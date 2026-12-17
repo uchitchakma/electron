@@ -33,6 +33,7 @@ def main() -> None:
     ap.add_argument("--batch-size", type=int, default=4)
     ap.add_argument("--seq-len", type=int, default=128)
     ap.add_argument("--inner-lr", type=float, default=3e-4)
+    ap.add_argument("--mode", choices=["distributed", "single"], default="distributed")
     ap.add_argument("--outer-lr", type=float, default=0.7)
     ap.add_argument("--beta", type=float, default=0.9)
     ap.add_argument("--val-batches", type=int, default=10)
@@ -57,6 +58,19 @@ def main() -> None:
 
     round_dir = out / "round_000"
     init_round(out / "init.pt", round_dir)
+
+    if args.mode == "single":
+        # Same total tokens as `rounds x workers x steps`, but one continuous worker.
+        total_steps = args.rounds * args.workers * args.steps
+        info = worker_train(round_dir, args.data, round_dir, worker_id="single",
+                            steps=total_steps, batch_size=args.batch_size,
+                            seq_len=args.seq_len, lr=args.inner_lr, device="cpu", seed=7)
+        delta = torch.load(round_dir / "delta_single.pt", map_location="cpu", weights_only=False)
+        global_state = torch.load(round_dir / "global.pt", map_location="cpu", weights_only=False)["model"]
+        merged = {k: global_state[k] + delta[k] for k in global_state}
+        val = _eval_state(merged, {"model": cfg}, args.val, args.seq_len, batches=args.val_batches)
+        print(f"[exp] single worker: {total_steps} steps, {info['tokens']:,} tokens -> val {val:.4f}")
+        return
     val0 = _eval_state(torch.load(round_dir / "global.pt", map_location="cpu",
                                   weights_only=False)["model"],
                        {"model": cfg}, args.val, args.seq_len, batches=5)

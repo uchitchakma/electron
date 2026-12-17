@@ -91,6 +91,17 @@ Default recommendation: **100 inner steps per worker per round, outer LR 0.7, β
 The validation gate also caught a real sign bug during development (the outer step was
 subtracting worker updates instead of adding them), rejecting every bad round.
 
+**Quality vs. a single worker at equal tokens** (same tiny model, 512k tokens total):
+
+| Mode | Tokens | Held-out loss |
+|---|---|---|
+| Single worker, 1,000 continuous steps | 512,000 | **3.6757** |
+| Distributed, 5 rounds × 2 workers × 100 steps | 512,000 | **3.9883** |
+
+Distributed is ~8.5% worse per token but ~2× faster in wall-clock with 2 workers (each
+round costs one worker's 100 steps, not two). More workers widen the speed advantage
+while the quality gap stays modest.
+
 ## Caveats
 
 - Sharing accounts across people can violate Kaggle's terms; friends running

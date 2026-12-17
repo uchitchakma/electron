@@ -297,7 +297,132 @@ for name in ('metrics.csv', 'samples.txt', 'final_samples.txt'):
     print(f"[kaggle] 100M kernel ready: {out}")
 
 
+def build_tpu_smoke_kernel() -> None:
+    """Prove the Electron stack runs on a Kaggle TPU (torch_xla): model + DiLoCo worker."""
+    out = KAGGLE / "tpu_smoke"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    cells = [
+        _md("# Electron on TPU smoke test\n\n"
+            "Checks `torch_xla` availability, runs a tiny Electron forward/backward on the XLA "
+            "device, then runs a DiLoCo worker round on TPU and aggregates it on CPU."),
+        _code("""
+import os, sys, glob, json, subprocess, time
+from pathlib import Path
+
+os.chdir('/kaggle/working')
+hits = glob.glob('/kaggle/input/**/electron/backends.py', recursive=True)
+assert hits, 'electron code dataset not mounted'
+PROJ = str(Path(hits[0]).parent.parent)
+sys.path.insert(0, PROJ)
+print('PROJ =', PROJ)
+
+import torch
+print('torch', torch.__version__)
+try:
+    import torch_xla
+except ModuleNotFoundError:
+    print('installing torch_xla[tpu] ...')
+    r = subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'torch_xla[tpu]',
+                        '-f', 'https://storage.googleapis.com/libtpu-wheels/index.html'],
+                       capture_output=True, text=True)
+    print('pip exit', r.returncode)
+    print((r.stderr or r.stdout)[-1200:])
+
+XLA_OK = False
+try:
+    import torch_xla
+    import torch_xla.core.xla_model as xm
+    dev = xm.xla_device()
+    print('torch_xla', torch_xla.__version__, 'device', dev)
+    XLA_OK = True
+except Exception as e:
+    print('torch_xla unavailable:', type(e).__name__, e)
+"""),
+        _md("## Step 1 — Electron forward/backward on XLA"),
+        _code("""
+if XLA_OK:
+    from electron.model import ModelConfig, Electron
+    from electron.backends import autocast, optimizer_step, mark_step
+    cfg = ModelConfig(vocab_size=4096, d_model=64, n_layers=2, n_heads=4,
+                      n_kv_heads=2, d_ff=128, max_seq_len=64)
+    model = Electron(cfg).to(dev)
+    opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+    x = torch.randint(0, 4096, (2, 32)).to(dev)
+    losses = []
+    for i in range(5):
+        with autocast(dev):
+            _, loss, _ = model(x, x)
+        opt.zero_grad()
+        loss.backward()
+        optimizer_step(opt, dev)
+        mark_step(dev)
+        losses.append(float(loss))
+    print('XLA losses:', [round(l, 4) for l in losses])
+    assert losses[-1] < losses[0], 'loss did not decrease on TPU'
+    print('XLA model test: OK')
+else:
+    print('skipping XLA model test')
+"""),
+        _md("## Step 2 — DiLoCo worker on TPU + coordinator on CPU"),
+        _code("""
+if XLA_OK:
+    import numpy as np
+    from electron.model import ModelConfig, Electron
+    from electron.diloco import init_round, worker_train, coord
+
+    cfg = {'vocab_size': 256, 'd_model': 64, 'n_layers': 2, 'n_heads': 4,
+           'n_kv_heads': 2, 'd_ff': 128, 'max_seq_len': 64,
+           'rope_theta': 10000.0, 'tie_embeddings': True}
+    torch.manual_seed(0)
+    m = Electron(ModelConfig.from_dict(cfg))
+    torch.save({'model': m.state_dict(),
+                'config': {'model': cfg, 'train': {'seq_len': 32}},
+                'step': 0, 'tokens_seen': 0}, 'tpu_init.pt')
+    np.random.default_rng(0).integers(0, 256, 20000, dtype=np.uint16).tofile('tpu_train.bin')
+
+    init_round('tpu_init.pt', 'tpu_round0')
+    info = worker_train('tpu_round0', 'tpu_train.bin', 'tpu_round0', worker_id='tpu',
+                        steps=3, batch_size=2, seq_len=32, lr=1e-3, device='xla', seed=0)
+    print('worker info:', info)
+    meta = coord('tpu_round0', 'tpu_round1', outer_lr=0.5)
+    print('coordinator meta:', {k: meta[k] for k in ('round', 'step', 'accepted')})
+    print('TPU DiLoCo test: OK')
+else:
+    print('skipping TPU DiLoCo test')
+"""),
+    ]
+
+    nb = {
+        "cells": cells,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python", "version": "3.11"},
+        },
+        "nbformat": 4, "nbformat_minor": 5,
+    }
+    (out / "tpu_smoke.ipynb").write_text(json.dumps(nb, indent=1))
+    (out / "kernel-metadata.json").write_text(json.dumps({
+        "id": f"{USERNAME}/electron-tpu-smoke",
+        "title": "Electron TPU Smoke",
+        "code_file": "tpu_smoke.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": False,
+        "enable_tpu": True,
+        "enable_internet": True,
+        "dataset_sources": [f"{USERNAME}/electron-code"],
+        "competition_sources": [],
+        "kernel_sources": [],
+    }, indent=2))
+    print(f"[kaggle] TPU smoke kernel ready: {out}")
+
+
 if __name__ == "__main__":
     build_dataset()
     build_kernel()
     build_kernel_100m()
+    build_tpu_smoke_kernel()
