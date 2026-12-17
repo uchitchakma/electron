@@ -128,24 +128,40 @@ def tokenize_file(text_path: str | Path, tokenizer: BPETokenizer, out_path: str 
 
 
 class TokenDataset:
-    """Random fixed-length windows from a memmapped token file."""
+    """Random fixed-length windows from a memmapped token file.
 
-    def __init__(self, path: str | Path, seq_len: int):
+    `start` / `end` select a shard (in tokens), so distributed workers can train
+    on disjoint slices of the same corpus.
+    """
+
+    def __init__(self, path: str | Path, seq_len: int, start: int = 0, end: int | None = None):
         self.path = str(path)
         self.seq_len = seq_len
         self.data = np.memmap(self.path, dtype=np.uint16, mode="r")
-        self.n_tokens = len(self.data)
+        self.start = max(0, int(start))
+        self.end = len(self.data) if end is None else min(int(end), len(self.data))
+        self.n_tokens = self.end - self.start
         if self.n_tokens < seq_len + 2:
-            raise ValueError(f"{path} has only {self.n_tokens} tokens")
+            raise ValueError(f"{path} shard [{self.start}:{self.end}] has only {self.n_tokens} tokens")
 
     def get_batch(self, batch_size: int, device, generator=None):
         import torch
 
         max_start = self.n_tokens - self.seq_len - 1
         starts = torch.randint(0, max_start, (batch_size,), generator=generator).tolist()
-        x = np.stack([self.data[s:s + self.seq_len] for s in starts]).astype(np.int64)
-        y = np.stack([self.data[s + 1:s + 1 + self.seq_len] for s in starts]).astype(np.int64)
+        x = np.stack([self.data[self.start + s:self.start + s + self.seq_len] for s in starts]).astype(np.int64)
+        y = np.stack([self.data[self.start + s + 1:self.start + s + 1 + self.seq_len] for s in starts]).astype(np.int64)
         return torch.from_numpy(x).to(device), torch.from_numpy(y).to(device)
+
+
+def shard_range(total_tokens: int, shard_index: int, num_shards: int) -> tuple[int, int]:
+    """Even [start, end) token range for one worker (last shard takes the remainder)."""
+    if num_shards < 1 or not (0 <= shard_index < num_shards):
+        raise ValueError(f"invalid shard {shard_index}/{num_shards}")
+    per = total_tokens // num_shards
+    start = shard_index * per
+    end = total_tokens if shard_index == num_shards - 1 else start + per
+    return start, end
 
 
 def prepare_tinystories(data_dir: str | Path, tokenizer: BPETokenizer,

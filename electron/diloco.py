@@ -41,7 +41,7 @@ from pathlib import Path
 import torch
 
 from .backends import autocast, mark_step, needs_scaler, optimizer_step, pick_device
-from .data import TokenDataset
+from .data import TokenDataset, shard_range
 from .generate import load_model
 
 
@@ -165,7 +165,8 @@ def load_round(round_dir: str | Path) -> tuple[dict, dict, dict]:
 
 def worker_train(global_dir: str | Path, data: str, out: str | Path, worker_id: str = "w0",
                  steps: int = 500, batch_size: int = 8, seq_len: int = 512,
-                 lr: float = 3e-4, device: str = "auto", seed: int = 0) -> dict:
+                 lr: float = 3e-4, device: str = "auto", seed: int = 0,
+                 shard_index: int = 0, num_shards: int = 1) -> dict:
     """Train `steps` steps from the round's global weights and submit a delta."""
     global_dir, out = Path(global_dir), Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -173,7 +174,11 @@ def worker_train(global_dir: str | Path, data: str, out: str | Path, worker_id: 
     before, cfg, meta = load_round(global_dir)
     model, _ = load_model(global_dir / "global.pt", torch.device("cpu"))
     model.to(dev).train()
-    ds = TokenDataset(data, seq_len)
+    total = Path(data).stat().st_size // 2  # uint16 tokens
+    start, end = shard_range(total, shard_index, num_shards)
+    ds = TokenDataset(data, seq_len, start=start, end=end)
+    print(f"[diloco] {worker_id}: data shard {shard_index}/{num_shards} "
+          f"[{start/1e6:.1f}M : {end/1e6:.1f}M tokens]")
     opt = torch.optim.AdamW(model.parameters(), lr=lr, betas=(0.9, 0.95), weight_decay=0.1)
     torch.manual_seed(seed)
     tokens = 0
@@ -316,6 +321,8 @@ def main() -> None:
     w.add_argument("--lr", type=float, default=3e-4)
     w.add_argument("--device", default="auto")
     w.add_argument("--seed", type=int, default=0)
+    w.add_argument("--shard-index", type=int, default=0)
+    w.add_argument("--num-shards", type=int, default=1)
 
     c = sub.add_parser("coord", help="aggregate a round into the next global checkpoint")
     c.add_argument("--round", dest="round_dir", required=True)
@@ -335,7 +342,7 @@ def main() -> None:
         init_round(a.ckpt, a.out)
     elif a.cmd == "worker":
         worker_train(a.global_dir, a.data, a.out, a.worker_id, a.steps, a.batch_size,
-                     a.seq_len, a.lr, a.device, a.seed)
+                     a.seq_len, a.lr, a.device, a.seed, a.shard_index, a.num_shards)
     else:
         coord(a.round_dir, a.out, a.outer_lr, a.beta, a.stale_decay, a.compress,
               a.val_data, a.val_batches, a.seq_len, a.device, a.ema_decay)
