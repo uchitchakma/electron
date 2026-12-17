@@ -76,6 +76,21 @@ autocast (bf16 on TPU, fp16 on T4), `xm.optimizer_step`, and `xm.mark_step`.
 The protocol files are plain CPU float32, so a TPU worker and a CUDA worker can
 submit deltas to the same round.
 
+## Local experiment (results)
+
+`scripts/diloco_experiment.py` on the TinyStories tokens with a 1.31M-param Electron,
+2 simulated workers, 5 rounds:
+
+| Config (inner steps, outer LR, β) | Held-out loss over rounds |
+|---|---|
+| 100, 0.7, 0.9 | 8.36 → 5.43 → 4.84 → 4.41 → 4.11 → **3.99** (all rounds accepted) |
+| 100, 1.0, 0.0 | 8.36 → 5.63 → 4.84 → 4.48 → 4.26 → 4.11 |
+| 25, 0.7, 0.9 | 8.36 → 7.05 → 5.93 → 5.46 → 5.11 → 4.89 |
+
+Default recommendation: **100 inner steps per worker per round, outer LR 0.7, β 0.9**.
+The validation gate also caught a real sign bug during development (the outer step was
+subtracting worker updates instead of adding them), rejecting every bad round.
+
 ## Caveats
 
 - Sharing accounts across people can violate Kaggle's terms; friends running
