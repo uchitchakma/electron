@@ -250,6 +250,10 @@ def main() -> None:
                 scaler.scale(loss).backward()
             else:
                 loss.backward()
+            if device.type == "xla":
+                # Execute per micro-batch: otherwise XLA fuses all accum steps into
+                # one graph and activation memory grows with grad_accum.
+                mark_step(device)
             loss_accum += loss.item()
 
         if scaler is not None:
