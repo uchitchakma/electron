@@ -76,8 +76,10 @@ def build_rope_cache(seq_len: int, head_dim: int, theta: float,
 def apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
     """Rotate pairs of channels: (x1, x2) -> (x1*cos - x2*sin, x1*sin + x2*cos)."""
     x1, x2 = x[..., 0::2], x[..., 1::2]
-    cos = cos[None, None, :, :]
-    sin = sin[None, None, :, :]
+    # Match x's dtype: the cache is float32, and promoting q/k to float32 while v
+    # stays bf16 breaks fused attention on strict backends (XLA).
+    cos = cos.to(x.dtype)[None, None, :, :]
+    sin = sin.to(x.dtype)[None, None, :, :]
     return torch.stack((x1 * cos - x2 * sin, x1 * sin + x2 * cos), dim=-1).flatten(-2)
 
 
