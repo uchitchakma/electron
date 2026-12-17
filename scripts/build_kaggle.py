@@ -1,13 +1,15 @@
 """Build the Kaggle dataset (code zip) and training notebook from this repo."""
 
 import json
+import os
 import shutil
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 KAGGLE = ROOT / "kaggle"
-USERNAME = "uchitchakma"
+# Override for account rotation: KAGGLE_USERNAME=<friend-account> python scripts/build_kaggle.py
+USERNAME = os.environ.get("KAGGLE_USERNAME") or "uchitchakma"
 
 
 def build_dataset() -> None:
