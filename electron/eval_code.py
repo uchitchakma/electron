@@ -168,16 +168,52 @@ def load_llama(model_path: str):
     return generate
 
 
+def load_electron(model_path: str, tokenizer_path: str, device: str = "auto"):
+    """Backend for our own Electron checkpoints (no chat template needed)."""
+    import torch
+
+    from .generate import load_model
+    from .tokenizer import BPETokenizer
+
+    if device == "auto":
+        device = ("cuda" if torch.cuda.is_available() else
+                  "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else
+                  "cpu")
+    dev = torch.device(device)
+    model, _ = load_model(model_path, dev)
+    tok = BPETokenizer.load(tokenizer_path)
+
+    def generate(prompt: str, max_new_tokens: int = 1024) -> str:
+        text = f"{IM_START}user\n{prompt}{IM_END}\n{IM_START}assistant\n"
+        ids = torch.tensor([tok.encode(text)], dtype=torch.long, device=dev)
+        room = model.cfg.max_seq_len - ids.shape[1] - 1  # KV cache needs one slot of headroom
+        if room <= 0:
+            return ""
+        out = model.generate(ids, max_new_tokens=min(max_new_tokens, room),
+                             temperature=1e-5, top_k=1, top_p=None, use_cache=True)
+        return tok.decode(out[0, ids.shape[1]:].tolist())
+
+    return generate
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--backend", choices=["hf", "llama"], default="hf")
+    ap.add_argument("--backend", choices=["hf", "llama", "electron"], default="hf")
     ap.add_argument("--model", required=True)
+    ap.add_argument("--tokenizer", default=None, help="tokenizer.json for --backend electron")
     ap.add_argument("--out", default="eval_code.json")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--max-new-tokens", type=int, default=1024)
+    ap.add_argument("--device", default="auto", help="hf/electron backend device (cpu, mps, cuda)")
     args = ap.parse_args()
 
-    generate = load_hf(args.model) if args.backend == "hf" else load_llama(args.model)
+    if args.backend == "hf":
+        generate = load_hf(args.model)
+    elif args.backend == "llama":
+        generate = load_llama(args.model)
+    else:
+        assert args.tokenizer, "--tokenizer is required for --backend electron"
+        generate = load_electron(args.model, args.tokenizer, args.device)
 
     tasks = TASKS[: args.limit] if args.limit else TASKS
     results = []
@@ -185,15 +221,23 @@ def main() -> None:
     for i, task in enumerate(tasks, 1):
         out = generate(task["prompt"], max_new_tokens=args.max_new_tokens)
         code = extract_code(out)
+        try:
+            compile(code, "<generated>", "exec")
+            syntax_ok = True
+        except SyntaxError:
+            syntax_ok = False
         ok, err = run_tests(code, task["tests"])
-        results.append({"name": task["name"], "passed": ok, "error": err if not ok else "",
-                        "output": out[:2000]})
+        results.append({"name": task["name"], "passed": ok, "syntax_ok": syntax_ok,
+                        "error": err if not ok else "", "output": out[:2000]})
         print(f"[{i}/{len(tasks)}] {task['name']:<14} {'PASS' if ok else 'FAIL'}  {err.splitlines()[-1] if (err and not ok) else ''}")
 
     passed = sum(r["passed"] for r in results)
+    syntax = sum(r["syntax_ok"] for r in results)
     summary = {
         "model": args.model, "backend": args.backend,
-        "passed": passed, "total": len(results), "pass@1": round(passed / len(results), 3),
+        "passed": passed, "syntax_valid": syntax, "total": len(results),
+        "pass@1": round(passed / len(results), 3),
+        "syntax_rate": round(syntax / len(results), 3),
         "minutes": round((time.time() - t0) / 60, 1), "results": results,
     }
     Path(args.out).write_text(json.dumps(summary, indent=2))

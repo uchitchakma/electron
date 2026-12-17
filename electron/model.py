@@ -242,18 +242,16 @@ class Electron(nn.Module):
                  stop_ids: set[int] | None = None) -> torch.Tensor:
         self.eval()
         caches = None
-        pos = 0
         out = idx
         for _ in range(max_new_tokens):
-            if use_cache and pos > 0:
+            if use_cache and out.shape[1] > idx.shape[1]:
                 # Only the new token is fed; past keys/values come from the cache.
+                # Its absolute position is the length of everything before it.
                 logits, _, caches = self.forward(
-                    out[:, -1:], caches=caches, return_caches=True, pos_offset=pos
+                    out[:, -1:], caches=caches, return_caches=True, pos_offset=out.shape[1] - 1
                 )
-                pos += 1
             else:
                 logits, _, caches = self.forward(out, return_caches=use_cache)
-                pos = out.shape[1]
             logits = logits[:, -1, :] / max(temperature, 1e-5)
 
             if top_k is not None:
@@ -271,7 +269,6 @@ class Electron(nn.Module):
             probs = F.softmax(logits, dim=-1)
             nxt = torch.multinomial(probs, num_samples=1)
             out = torch.cat((out, nxt), dim=1)
-            pos += 1
             if stop_ids and int(nxt[0, 0]) in stop_ids:
                 break
         return out
