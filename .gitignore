@@ -11,3 +11,7 @@ kaggle_output/
 deploy/*.gguf
 *.gguf
 kaggle_ckpt/
+kaggle_round0/
+kaggle_round0_acct2/
+workers_out/
+ckpt/

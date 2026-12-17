@@ -1,0 +1,16 @@
+{
+  "id": "uchitchakma/electron-tpu-worker",
+  "title": "Electron TPU Worker",
+  "code_file": "worker_tpu.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "uchitchakma/electron-round0"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

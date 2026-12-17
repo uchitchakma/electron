@@ -421,6 +421,103 @@ else:
     print(f"[kaggle] TPU smoke kernel ready: {out}")
 
 
+def build_worker_kernel(username: str, device: str, worker_id: str,
+                        dataset: str | None = None, steps: int = 50,
+                        batch_size: int = 4, seq_len: int = 128) -> None:
+    """One DiLoCo worker kernel for a given account + device (tpu/gpu).
+
+    Clones the public GitHub repo (no cross-account code dataset needed), mounts
+    that account's round dataset, trains H steps and writes a delta.
+    """
+    assert device in ("tpu", "gpu")
+    dataset = dataset or f"{username}/electron-round0"
+    out = KAGGLE / f"worker_{username}_{device}"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    if device == "tpu":
+        device_cell = """
+import subprocess, sys
+def _pip(*pkgs):
+    r = subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', *pkgs], capture_output=True, text=True)
+    print('pip', ' '.join(pkgs), '->', r.returncode)
+    if r.returncode: print((r.stderr or r.stdout)[-800:])
+_pip('torch==2.8.0', 'torch_xla[tpu]==2.8.1')
+import torch, torch_xla
+import torch_xla.core.xla_model as xm
+dev = xm.xla_device()
+DEVICE = 'xla'
+print('torch', torch.__version__, 'torch_xla', torch_xla.__version__, 'device', dev)
+"""
+    else:
+        device_cell = """
+import torch
+assert torch.cuda.is_available(), 'GPU kernel requested but no CUDA device'
+DEVICE = 'cuda'
+print('torch', torch.__version__, 'gpu', torch.cuda.get_device_name(0))
+"""
+
+    cells = [
+        _md(f"# Electron DiLoCo worker `{worker_id}` ({device})\n\n"
+            f"Account `{username}` · round dataset `{dataset}` · 50 inner steps."),
+        _code("""
+import os, sys, glob, json, subprocess, shutil
+from pathlib import Path
+
+os.chdir('/kaggle/working')
+if not Path('electron').exists():
+    subprocess.run(['git', 'clone', '--depth', '1',
+                    'https://github.com/uchitchakma/electron', 'electron'], check=True)
+PROJ = '/kaggle/working/electron'
+sys.path.insert(0, PROJ)
+print('PROJ =', PROJ)
+"""),
+        _md("## Device"),
+        _code(device_cell),
+        _md("## Round + worker"),
+        _code(f"""
+src = Path(glob.glob('/kaggle/input/**/round_000/global.pt', recursive=True)[0]).parent.parent
+print('round source:', src)
+work = Path('work'); work.mkdir(exist_ok=True)
+for f in ('train.bin', 'val.bin'):
+    shutil.copy(src / f, work / f)
+shutil.copytree(src / 'round_000', work / 'round_000', dirs_exist_ok=True)
+
+from electron.diloco import worker_train
+info = worker_train('work/round_000', 'work/train.bin', 'work/round_000',
+                    worker_id='{worker_id}', steps={steps}, batch_size={batch_size},
+                    seq_len={seq_len}, lr=3e-4, device=DEVICE, seed=0)
+print('WORKER INFO', json.dumps(info))
+"""),
+    ]
+
+    nb = {
+        "cells": cells,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python", "version": "3.11"},
+        },
+        "nbformat": 4, "nbformat_minor": 5,
+    }
+    (out / f"worker_{device}.ipynb").write_text(json.dumps(nb, indent=1))
+    (out / "kernel-metadata.json").write_text(json.dumps({
+        "id": f"{username}/electron-{device}-worker",
+        "title": f"Electron {device.upper()} Worker",
+        "code_file": f"worker_{device}.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": device == "gpu",
+        "enable_tpu": device == "tpu",
+        "enable_internet": True,
+        "dataset_sources": [dataset],
+        "competition_sources": [],
+        "kernel_sources": [],
+    }, indent=2))
+    print(f"[kaggle] worker kernel ready: {out} ({username}/{device})")
+
+
 if __name__ == "__main__":
     build_dataset()
     build_kernel()
