@@ -102,6 +102,23 @@ Distributed is ~8.5% worse per token but ~2× faster in wall-clock with 2 worker
 round costs one worker's 100 steps, not two). More workers widen the speed advantage
 while the quality gap stays modest.
 
+**Tuning sweep** (all at 512k total tokens, 2 workers, final held-out loss):
+
+| Variant | Loss |
+|---|---|
+| Single worker (baseline) | **3.6757** |
+| H=100, outer 0.7, β 0.9 | 3.9883 |
+| **H=50, outer 0.7, β 0.9** | **3.9278** (best distributed) |
+| H=25, outer 0.7, β 0.9 | 3.9396 |
+| H=100, inner LR 1e-4 | 4.4782 |
+| H=50, batch 8 | 4.1780 |
+| H=50 + EMA 0.6 | 3.9609 |
+| H=50 + EMA 0.8 | 4.1157 |
+
+Shorter sync intervals help a little; lower inner LR, larger worker batches and weight
+EMA all hurt. Distributed needs roughly 1.4× more tokens to match single-worker quality,
+which still leaves it ~1.4× faster in wall-clock.
+
 ## Caveats
 
 - Sharing accounts across people can violate Kaggle's terms; friends running

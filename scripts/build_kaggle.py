@@ -319,24 +319,24 @@ PROJ = str(Path(hits[0]).parent.parent)
 sys.path.insert(0, PROJ)
 print('PROJ =', PROJ)
 
-import torch
-print('torch', torch.__version__)
-try:
-    import torch_xla
-except ModuleNotFoundError:
-    print('installing torch_xla[tpu] ...')
-    r = subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'torch_xla[tpu]',
-                        '-f', 'https://storage.googleapis.com/libtpu-wheels/index.html'],
-                       capture_output=True, text=True)
-    print('pip exit', r.returncode)
-    print((r.stderr or r.stdout)[-1200:])
+def _pip(*pkgs):
+    r = subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', *pkgs], capture_output=True, text=True)
+    print('pip', ' '.join(pkgs), '->', r.returncode)
+    if r.returncode:
+        print((r.stderr or r.stdout)[-800:])
+    return r.returncode
+
+# Kaggle's image has torch 2.11 but the TPU wheel resolved to torch_xla 2.8.1.
+# Pin a matching pair in this disposable VM.
+_pip('torch==2.8.0', 'torch_xla[tpu]==2.8.1')
 
 XLA_OK = False
 try:
+    import torch
     import torch_xla
     import torch_xla.core.xla_model as xm
     dev = xm.xla_device()
-    print('torch_xla', torch_xla.__version__, 'device', dev)
+    print('torch', torch.__version__, 'torch_xla', torch_xla.__version__, 'device', dev)
     XLA_OK = True
 except Exception as e:
     print('torch_xla unavailable:', type(e).__name__, e)

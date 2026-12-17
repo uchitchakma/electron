@@ -97,6 +97,14 @@ def dequantize_delta(q: dict, scales: dict) -> dict:
     return {k: q[k].float() * scales[k] for k in q}
 
 
+def ema_update(prev: dict | None, new: dict, decay: float) -> dict:
+    """Exponential moving average of checkpoints (variance reduction across rounds)."""
+    if prev is None or decay <= 0:
+        return {k: v.clone() for k, v in new.items()}
+    return {k: (decay * prev[k].float() + (1.0 - decay) * new[k].float()).to(new[k].dtype)
+            for k in new}
+
+
 def _eval_state(state: dict, cfg: dict, val_data: str, seq_len: int, batches: int,
                 device: str = "cpu", batch_size: int = 8) -> float:
     """Held-out loss of a candidate global state (for the validation gate)."""
@@ -201,7 +209,8 @@ def worker_train(global_dir: str | Path, data: str, out: str | Path, worker_id: 
 def coord(round_dir: str | Path, out: str | Path, outer_lr: float = 0.7,
           beta: float = 0.9, stale_decay: float = 1.0, compress: bool = False,
           val_data: str | None = None, val_batches: int = 10,
-          seq_len: int | None = None, device: str = "cpu") -> dict:
+          seq_len: int | None = None, device: str = "cpu",
+          ema_decay: float = 0.0) -> dict:
     """Aggregate all submitted deltas and write the next global round.
 
     Optional hardening:
@@ -264,13 +273,22 @@ def coord(round_dir: str | Path, out: str | Path, outer_lr: float = 0.7,
     torch.save({"model": new_state, "config": cfg}, out / "global.pt")
     if accepted:
         torch.save(new_momentum, out / "momentum.pt")
+    ema_val = None
+    if ema_decay > 0:
+        ema_path = round_dir / "ema.pt"
+        ema_prev = torch.load(ema_path, map_location="cpu", weights_only=False) if ema_path.exists() else None
+        ema = ema_update(ema_prev, new_state, ema_decay)
+        torch.save(ema, out / "ema.pt")
+        if val_data:
+            ema_val = _eval_state(ema, cfg, val_data, seq_len, val_batches, device)
+            print(f"[diloco] ema val {ema_val:.4f} (decay {ema_decay})")
     tokens = sum(int(w.get("tokens", 0)) for w in workers)
     new_meta = {"round": current_round + 1,
                 "step": int(meta.get("step", 0)) + sum(int(w.get("steps", 0)) for w in workers),
                 "tokens_seen": int(meta.get("tokens_seen", 0)) + tokens,
                 "workers": workers, "accepted": accepted,
                 "outer_lr": outer_lr_used, "beta": beta, "stale_decay": stale_decay,
-                "val_before": old_val, "val_after": new_val}
+                "val_before": old_val, "val_after": new_val, "ema_val": ema_val}
     (out / "meta.json").write_text(json.dumps(new_meta, indent=2))
     print(f"[diloco] round {new_meta['round']} -> {out} "
           f"({len(deltas)} workers, {tokens/1e6:.2f}M tokens, step {new_meta['step']:,}, "
@@ -310,6 +328,7 @@ def main() -> None:
     c.add_argument("--val-batches", type=int, default=10)
     c.add_argument("--seq-len", type=int, default=None)
     c.add_argument("--device", default="cpu")
+    c.add_argument("--ema-decay", type=float, default=0.0, help="EMA of global weights (e.g. 0.6)")
 
     a = ap.parse_args()
     if a.cmd == "init":
@@ -319,7 +338,7 @@ def main() -> None:
                      a.seq_len, a.lr, a.device, a.seed)
     else:
         coord(a.round_dir, a.out, a.outer_lr, a.beta, a.stale_decay, a.compress,
-              a.val_data, a.val_batches, a.seq_len, a.device)
+              a.val_data, a.val_batches, a.seq_len, a.device, a.ema_decay)
 
 
 if __name__ == "__main__":

@@ -106,3 +106,13 @@ def test_int8_delta_compression_error_feedback():
     q2, s2, _ = quantize_delta(delta, residual)
     err2 = (delta["w"] - (dequantize_delta(q2, s2)["w"] - residual["w"])).abs().max()
     assert err2 <= s2["w"].item() + 1e-9
+
+
+def test_ema_update():
+    from electron.diloco import ema_update
+
+    a = {"w": torch.tensor([1.0, 2.0])}
+    b = {"w": torch.tensor([3.0, 6.0])}
+    assert torch.allclose(ema_update(None, a, 0.6)["w"], a["w"])
+    out = ema_update(a, b, 0.5)
+    assert torch.allclose(out["w"], torch.tensor([2.0, 4.0]))
