@@ -45,6 +45,18 @@ years old. One day, Lucy saw a very special box. Inside the box was a toy..."*
 The 100M model writes coherent short stories at 875.6M tokens
 (`final_samples.txt`); it is still a base text model, not a chat model.
 
+### Distributed continuation rounds (EH-DiLoCo)
+
+| Round | Workers | Result |
+|---|---|---|
+| 1 (inner LR 3e-4, no warmup) | TPU×2 + T4 | diverged (combined val 3.16 vs 2.91 start) → rejected by the validation gate |
+| 2 (inner LR 5e-5 + 10% warmup) | TPU×2 + T4 | workers ≈ neutral (2.947–2.951 vs 2.914), combined 3.0584 vs 3.0540 → rejected (flat) |
+
+What this says: the multi-device protocol works (deltas from two accounts and two
+hardware types merge correctly), but 100 inner steps at a conservative LR barely move
+an already-trained 100M model. Distributed training buys wall-clock, not quality.
+The warmup fix turned divergence into a neutral step.
+
 Throughput ~13.5k tokens/s. A T4 OOM at micro-batch 16 was fixed with batch 8 × accum 8 and `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`.
 
 ### Artifacts
