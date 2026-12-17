@@ -105,11 +105,17 @@ def load_checkpoint(path: Path, model: Electron, optimizer, device) -> dict:
     """
     ckpt = torch.load(path, map_location="cpu", weights_only=False)
     model.load_state_dict(ckpt["model"])
-    optimizer.load_state_dict(ckpt["optimizer"])
-    for state in optimizer.state.values():
-        for k, v in state.items():
-            if isinstance(v, torch.Tensor):
-                state[k] = v.to(device)
+    saved_groups = [len(g["params"]) for g in ckpt["optimizer"]["param_groups"]]
+    live_groups = [len(g["params"]) for g in optimizer.param_groups]
+    if saved_groups != live_groups:
+        print(f"[train] WARNING: optimizer groups differ (saved {saved_groups} vs live "
+              f"{live_groups}); keeping a fresh optimizer")
+    else:
+        optimizer.load_state_dict(ckpt["optimizer"])
+        for state in optimizer.state.values():
+            for k, v in state.items():
+                if isinstance(v, torch.Tensor):
+                    state[k] = v.to(device)
     return ckpt
 
 
