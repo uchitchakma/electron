@@ -9,7 +9,8 @@
   "enable_tpu": false,
   "enable_internet": true,
   "dataset_sources": [
-    "chakmauchit/electron-round0"
+    "chakmauchit/electron-round100m",
+    "chakmauchit/electron-corpus"
   ],
   "competition_sources": [],
   "kernel_sources": []

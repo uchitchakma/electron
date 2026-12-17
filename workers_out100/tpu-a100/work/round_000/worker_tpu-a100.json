@@ -1,0 +1,10 @@
+{
+  "worker": "tpu-a100",
+  "round": 0,
+  "steps": 100,
+  "tokens": 102400,
+  "loss_first": 2.3095946311950684,
+  "loss_last": 2.4290056228637695,
+  "seconds": 1179.1,
+  "device": "xla"
+}

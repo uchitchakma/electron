@@ -423,7 +423,10 @@ else:
 
 def build_worker_kernel(username: str, device: str, worker_id: str,
                         dataset: str | None = None, steps: int = 50,
-                        batch_size: int = 4, seq_len: int = 128) -> None:
+                        batch_size: int = 4, seq_len: int = 128,
+                        corpus_dataset: str | None = None,
+                        shard_index: int = 0, num_shards: int = 1,
+                        inner_lr: float = 3e-4) -> None:
     """One DiLoCo worker kernel for a given account + device (tpu/gpu).
 
     Clones the public GitHub repo (no cross-account code dataset needed), mounts
@@ -477,17 +480,22 @@ print('PROJ =', PROJ)
         _code(device_cell),
         _md("## Round + worker"),
         _code(f"""
-src = Path(glob.glob('/kaggle/input/**/round_000/global.pt', recursive=True)[0]).parent.parent
+src = Path(glob.glob('/kaggle/input/**/global.pt', recursive=True)[0]).parent
 print('round source:', src)
 work = Path('work'); work.mkdir(exist_ok=True)
 for f in ('train.bin', 'val.bin'):
-    shutil.copy(src / f, work / f)
-shutil.copytree(src / 'round_000', work / 'round_000', dirs_exist_ok=True)
+    hits = glob.glob(f'/kaggle/input/**/{{f}}', recursive=True)
+    assert hits, f'{{f}} not mounted'
+    shutil.copy(hits[0], work / f)
+(work / 'round_000').mkdir(exist_ok=True)
+for f in ('global.pt', 'meta.json'):
+    shutil.copy(src / f, work / 'round_000' / f)
 
 from electron.diloco import worker_train
 info = worker_train('work/round_000', 'work/train.bin', 'work/round_000',
                     worker_id='{worker_id}', steps={steps}, batch_size={batch_size},
-                    seq_len={seq_len}, lr=3e-4, device=DEVICE, seed=0)
+                    seq_len={seq_len}, lr={inner_lr}, device=DEVICE, seed=0,
+                    shard_index={shard_index}, num_shards={num_shards})
 print('WORKER INFO', json.dumps(info))
 """),
     ]
@@ -511,11 +519,115 @@ print('WORKER INFO', json.dumps(info))
         "enable_gpu": device == "gpu",
         "enable_tpu": device == "tpu",
         "enable_internet": True,
-        "dataset_sources": [dataset],
+        "dataset_sources": [dataset] + ([corpus_dataset] if corpus_dataset else []),
         "competition_sources": [],
         "kernel_sources": [],
     }, indent=2))
     print(f"[kaggle] worker kernel ready: {out} ({username}/{device})")
+
+
+def build_tpu_train_kernel(max_hours: float = 8.0) -> None:
+    """Overnight TPU continuation of the 100M model from the latest checkpoint."""
+    out = KAGGLE / "tpu_train"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    cells = [
+        _md("# Electron-100M on TPU\n\n"
+            "Resumes the 100M model from `electron-ckpt` on the Kaggle TPU pool "
+            "(torch_xla), training for up to 8 hours with checkpoints every 500 steps."),
+        _code("""
+import os, sys, glob, json, subprocess, shutil
+from pathlib import Path
+
+os.chdir('/kaggle/working')
+hits = glob.glob('/kaggle/input/**/electron/train.py', recursive=True)
+assert hits, 'electron code dataset not mounted'
+PROJ = str(Path(hits[0]).parent.parent)
+sys.path.insert(0, PROJ)
+print('PROJ =', PROJ)
+"""),
+        _md("## XLA environment\nKaggle's image pairs torch 2.11 with an incompatible torch_xla; pin a matching pair."),
+        _code("""
+def _pip(*pkgs):
+    r = subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', *pkgs], capture_output=True, text=True)
+    print('pip', ' '.join(pkgs), '->', r.returncode)
+    if r.returncode:
+        print((r.stderr or r.stdout)[-800:])
+_pip('torch==2.8.0', 'torch_xla[tpu]==2.8.1')
+
+import torch, torch_xla
+import torch_xla.core.xla_model as xm
+dev = xm.xla_device()
+print('torch', torch.__version__, 'torch_xla', torch_xla.__version__, 'device', dev)
+"""),
+        _md("## Resume data + checkpoint"),
+        _code("""
+work = Path('data100m'); work.mkdir(exist_ok=True)
+for f in ('train.bin', 'val.bin', 'tokenizer.json', 'stats.json'):
+    hits = glob.glob(f'/kaggle/input/**/{f}', recursive=True)
+    assert hits, f'{f} not mounted'
+    shutil.copy(hits[0], work / f)
+ckpts = glob.glob('/kaggle/input/**/latest.pt', recursive=True)
+assert ckpts, 'checkpoint dataset not mounted'
+Path('runs/electron-100m').mkdir(parents=True, exist_ok=True)
+shutil.copy(ckpts[0], 'runs/electron-100m/latest.pt')
+print('corpus + checkpoint ready:', ckpts[0])
+"""),
+        _md("## Train"),
+        _code(f"""
+cfg = json.loads(Path(f'{{PROJ}}/configs/electron-100m.json').read_text())
+stats = json.loads(Path('data100m/stats.json').read_text())
+cfg['train'].update({{
+    'data': 'data100m/train.bin',
+    'val_data': 'data100m/val.bin',
+    'tokenizer': 'data100m/tokenizer.json',
+    'val_bytes': stats['val_bytes'],
+    'sample_interval': 999999,   # skip sampling during the TPU run (multinomial is slow on XLA)
+}})
+Path('config_tpu_100m.json').write_text(json.dumps(cfg, indent=2))
+
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1',
+           PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True')
+r = subprocess.run([sys.executable, '-m', 'electron.train',
+                    '--config', 'config_tpu_100m.json',
+                    '--out', 'runs/electron-100m',
+                    '--resume', '--max-hours', '{max_hours}'], env=env)
+print('training exit code:', r.returncode)
+"""),
+        _md("## Metrics"),
+        _code("""
+p = Path('runs/electron-100m/metrics.csv')
+print(p.read_text()[-3000:] if p.exists() else 'NO METRICS')
+"""),
+    ]
+
+    nb = {
+        "cells": cells,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python", "version": "3.11"},
+        },
+        "nbformat": 4, "nbformat_minor": 5,
+    }
+    (out / "tpu_train.ipynb").write_text(json.dumps(nb, indent=1))
+    (out / "kernel-metadata.json").write_text(json.dumps({
+        "id": f"{USERNAME}/electron-tpu-train",
+        "title": "Electron TPU Train",
+        "code_file": "tpu_train.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": False,
+        "enable_tpu": True,
+        "enable_internet": True,
+        "dataset_sources": [f"{USERNAME}/electron-code", f"{USERNAME}/electron-corpus",
+                            f"{USERNAME}/electron-ckpt"],
+        "competition_sources": [],
+        "kernel_sources": [],
+    }, indent=2))
+    print(f"[kaggle] TPU training kernel ready: {out}")
 
 
 if __name__ == "__main__":
@@ -523,3 +635,4 @@ if __name__ == "__main__":
     build_kernel()
     build_kernel_100m()
     build_tpu_smoke_kernel()
+    build_tpu_train_kernel()

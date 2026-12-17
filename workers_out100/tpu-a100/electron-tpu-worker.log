@@ -1,0 +1,43 @@
+[{"stream_name":"stderr","time":8.310936475,"data":"/usr/local/lib/python3.13/dist-packages/nbformat/validator.py:434: MissingIDFieldWarning: Cell is missing an id field, this will become a hard error in future nbformat versions. You may want to use `normalize()` on your notebooks before validations (available since nbformat 5.1.4). Previous versions of nbformat are fixing this issue transparently, and will stop doing so in the future.\n"}
+,{"stream_name":"stderr","time":8.31103677,"data":"  _validate(nbdict, ref, version, version_minor, relax_add_props)\n"}
+,{"stream_name":"stderr","time":9.59358251,"data":"0.00s - Debugger warning: It seems that frozen modules are being used, which may\n"}
+,{"stream_name":"stderr","time":9.593626781,"data":"0.00s - make the debugger miss breakpoints. Please pass -Xfrozen_modules=off\n"}
+,{"stream_name":"stderr","time":9.593631332,"data":"0.00s - to python to disable frozen modules.\n"}
+,{"stream_name":"stderr","time":9.593634329,"data":"0.00s - Note: Debugging will proceed. Set PYDEVD_DISABLE_FILE_VALIDATION=1 to disable this validation.\n"}
+,{"stream_name":"stderr","time":10.395352821,"data":"0.00s - Debugger warning: It seems that frozen modules are being used, which may\n"}
+,{"stream_name":"stderr","time":10.395390336,"data":"0.00s - make the debugger miss breakpoints. Please pass -Xfrozen_modules=off\n"}
+,{"stream_name":"stderr","time":10.395394947,"data":"0.00s - to python to disable frozen modules.\n"}
+,{"stream_name":"stderr","time":10.395414854,"data":"0.00s - Note: Debugging will proceed. Set PYDEVD_DISABLE_FILE_VALIDATION=1 to disable this validation.\n"}
+,{"stream_name":"stderr","time":11.867170328,"data":"Cloning into 'electron'...\n"}
+,{"stream_name":"stderr","time":12.070746985,"data":"Cloning into 'electron'...\n"}
+,{"stream_name":"stderr","time":12.070790723,"data":"\n"}
+,{"stream_name":"stderr","time":12.070795051,"data":"Cloning into 'electron'...\n"}
+,{"stream_name":"stdout","time":12.72089256,"data":"PROJ = /kaggle/working/electron\n"}
+,{"stream_name":"stdout","time":253.504361275,"data":"pip torch==2.8.0 torch_xla[tpu]==2.8.1 -\u003e 0\n"}
+,{"stream_name":"stderr","time":262.202757423,"data":"/usr/local/lib/python3.13/dist-packages/torch_xla/__init__.py:258: UserWarning: `tensorflow` can conflict with `torch-xla`. Prefer `tensorflow-cpu` when using PyTorch/XLA. To silence this warning, `pip uninstall -y tensorflow \u0026\u0026 pip install tensorflow-cpu`. If you are in a notebook environment such as Colab or Kaggle, restart your notebook runtime afterwards.\n"}
+,{"stream_name":"stderr","time":262.202805977,"data":"  warnings.warn(\n"}
+,{"stream_name":"stderr","time":262.202813057,"data":"\n"}
+,{"stream_name":"stderr","time":262.202820523,"data":"/usr/local/lib/python3.13/dist-packages/torch_xla/__init__.py:258: UserWarning: `tensorflow` can conflict with `torch-xla`. Prefer `tensorflow-cpu` when using PyTorch/XLA. To silence this warning, `pip uninstall -y tensorflow \u0026\u0026 pip install tensorflow-cpu`. If you are in a notebook environment such as Colab or Kaggle, restart your notebook runtime afterwards.\n"}
+,{"stream_name":"stderr","time":262.202831891,"data":"  warnings.warn(\n"}
+,{"stream_name":"stderr","time":263.620203321,"data":"WARNING:root:Defaulting to PJRT_DEVICE=CPU\n"}
+,{"stream_name":"stderr","time":263.620238959,"data":"\n"}
+,{"stream_name":"stderr","time":263.620246258,"data":"WARNING:root:Defaulting to PJRT_DEVICE=CPU\n"}
+,{"stream_name":"stdout","time":263.625573039,"data":"torch 2.8.0+cu128 torch_xla 2.8.1 device xla:0\n"}
+,{"stream_name":"stderr","time":263.628582553,"data":"/tmp/ipykernel_16/1174243286.py:9: DeprecationWarning: Use torch_xla.device instead\n"}
+,{"stream_name":"stderr","time":263.628612982,"data":"  dev = xm.xla_device()\n"}
+,{"stream_name":"stderr","time":263.628635297,"data":"\n"}
+,{"stream_name":"stderr","time":263.628639829,"data":"/tmp/ipykernel_16/1174243286.py:9: DeprecationWarning: Use torch_xla.device instead\n"}
+,{"stream_name":"stderr","time":263.628644063,"data":"  dev = xm.xla_device()\n"}
+,{"stream_name":"stdout","time":264.792427985,"data":"round source: /kaggle/input/electron-round100m\n"}
+,{"stream_name":"stdout","time":292.905870423,"data":"[diloco] tpu-a100: data shard 0/3 [0.0M : 333.3M tokens]\n"}
+,{"stream_name":"stdout","time":1471.910150501,"data":"[diloco] tpu-a100: 100 steps, 0.10M tokens, loss 2.3096 -\u003e 2.4290 -\u003e delta saved\n"}
+,{"stream_name":"stdout","time":1471.91057103,"data":"WORKER INFO {\"worker\": \"tpu-a100\", \"round\": 0, \"steps\": 100, \"tokens\": 102400, \"loss_first\": 2.3095946311950684, \"loss_last\": 2.4290056228637695, \"seconds\": 1179.1, \"device\": \"xla\"}\n"}
+,{"stream_name":"stderr","time":1478.678755039,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":1478.678816023,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":1479.047864514,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":1479.047906817,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":1480.149307202,"data":"[NbConvertApp] Converting notebook __notebook__.ipynb to notebook\n"}
+,{"stream_name":"stderr","time":1480.246048027,"data":"[NbConvertApp] Writing 7670 bytes to __notebook__.ipynb\n"}
+,{"stream_name":"stderr","time":1483.890744753,"data":"[NbConvertApp] Converting notebook __notebook__.ipynb to html\n"}
+,{"stream_name":"stderr","time":1485.117514386,"data":"[NbConvertApp] Writing 287226 bytes to __results__.html\n"}
+]

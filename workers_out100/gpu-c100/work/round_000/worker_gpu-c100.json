@@ -1,0 +1,10 @@
+{
+  "worker": "gpu-c100",
+  "round": 0,
+  "steps": 100,
+  "tokens": 102400,
+  "loss_first": 3.3124475479125977,
+  "loss_last": 3.6096925735473633,
+  "seconds": 13.4,
+  "device": "cuda"
+}

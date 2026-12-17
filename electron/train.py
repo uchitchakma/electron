@@ -17,6 +17,8 @@ from pathlib import Path
 
 import torch
 
+from .backends import autocast as backend_autocast
+from .backends import mark_step, optimizer_step, pick_device as backend_pick_device
 from .data import TokenDataset
 from .model import ModelConfig, Electron
 
@@ -37,17 +39,13 @@ def get_lr(step: int, warmup: int, max_steps: int, base_lr: float, min_ratio: fl
 
 
 def pick_device(requested: str = "auto") -> torch.device:
-    if requested != "auto":
-        return torch.device(requested)
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
-        return torch.device("mps")
-    return torch.device("cpu")
+    return backend_pick_device(requested)
 
 
 def make_autocast(device: torch.device, dtype: str):
     """Return (autocast_ctx_factory, scaler). T4 has no bf16, so fall back to fp16."""
+    if device.type == "xla":
+        return (lambda: backend_autocast(device, dtype)), None
     if device.type != "cuda":
         return None, None
     if dtype == "auto":
@@ -238,7 +236,8 @@ def main() -> None:
             scaler.step(optimizer)
             scaler.update()
         else:
-            optimizer.step()
+            optimizer_step(optimizer, device)
+        mark_step(device)
 
         step += 1
         tokens_seen += tokens_per_step
