@@ -58,6 +58,8 @@ validation set so results are directly comparable with the main 1B run.
 | Why | the base corpus got **0** Python-Edu tokens, so the model has seen no dedicated code (0/12 code tasks, 0% syntax-valid) |
 | Kernel | `chakmauchit/electron-code-math-branch` |
 | Gate | base-val bits-per-byte + the 12-task code benchmark, compared against the 1B run |
+| Result | finished step 15,259 (1B tokens), best val **2.9581** vs base **2.9328**; bpb **0.9468** vs **0.9318** @ step 15,000; code benchmark **0/12, 0% syntax-valid** (base: 0/12, 0%) |
+| Verdict | **negative at this dose** — 123M code+math tokens did not move coding ability and slightly hurt general text. Do not adopt the 50% code mix for the 300M rung without a bigger dose or a bigger model. |
 
 The first branch attempt stalled after writing the corpus: HF streaming leaves a
 non-daemon thread (and a multiprocessing semaphore) alive, so the interpreter hung
