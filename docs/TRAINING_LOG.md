@@ -41,9 +41,30 @@ years old. One day, Lucy saw a very special box. Inside the box was a toy..."*
 |---|---|---|---|---|---|
 | 1 | v2 | 0 → 5,897 | 386.5M | best val_loss **3.2564** (ppl 25.96), bpb **1.0346** @ step 5,000 | `--max-hours 8` |
 | 2 | v4 | 5,897 → 13,360 | +488.9M (**875.6M** total) | best val_loss **2.9581** (ppl 19.27), bpb **0.9398** @ step 13,000 | 11h cap |
+| 3 | v5 | 13,379 → 15,259 | 876.8M → 1.000B (in progress) | resumed from `electron-ckpt/latest.pt` | `--max-hours 2.3` |
 
 The 100M model writes coherent short stories at 875.6M tokens
 (`final_samples.txt`); it is still a base text model, not a chat model.
+
+### Code+math branch (Account 2)
+
+A second 100M line starts from the 876.8M checkpoint (step 13,379) and continues
+on a disjoint code+math corpus, reusing the same model, 32k tokenizer and base
+validation set so results are directly comparable with the main 1B run.
+
+| | |
+|---|---|
+| Train shard | 250M tokens: 50% `codeparrot/codeparrot-clean`, 15% `open-web-math`, 10% `finemath-4plus`, 20% `fineweb-edu-dedup`, 5% `cosmopedia-v2` |
+| Why | the base corpus got **0** Python-Edu tokens, so the model has seen no dedicated code (0/12 code tasks, 0% syntax-valid) |
+| Kernel | `chakmauchit/electron-code-math-branch` |
+| Gate | base-val bits-per-byte + the 12-task code benchmark, compared against the 1B run |
+
+The first branch attempt stalled after writing the corpus: HF streaming leaves a
+non-daemon thread (and a multiprocessing semaphore) alive, so the interpreter hung
+at shutdown and the training cell never started. `build_corpus.py` now flushes and
+calls `os._exit(0)` after writing; verified locally (probe exits rc=0 in ~6 min,
+previously hung forever).
+
 
 ### Distributed continuation rounds (EH-DiLoCo)
 
