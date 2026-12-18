@@ -891,6 +891,127 @@ for tag, nproc in (('single', 1), ('ddp', 2)):
     return out
 
 
+def build_ddp_train_kernel(username: str | None = None,
+                           corpus_dataset: str | None = None,
+                           ckpt_dataset: str | None = None,
+                           branch_name: str = "electron-ddp-train",
+                           max_hours: float = 7.5,
+                           extra_tokens: int = 1_000_000_000) -> Path:
+    """Overnight 2xT4 DDP continuation from the 1B checkpoint on the base corpus.
+
+    Keeps the global batch at 65,536 tokens/step (batch 8 x accum 4 per GPU x 2
+    ranks), warm-restarts the cosine at lr 1.2e-4 with no warmup, and decays to
+    25% of it over the next 1B tokens.
+    """
+    username = username or USERNAME
+    corpus_dataset = corpus_dataset or f"{username}/electron-corpus"
+    ckpt_dataset = ckpt_dataset or f"{username}/electron-ckpt"
+    max_steps = 15259 + extra_tokens // 65536
+    out = KAGGLE / f"ddp_train_{username}"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    cells = [
+        _md(f"# Electron-100M overnight DDP continuation (`{username}`)\n\n"
+            "Resumes the 1B-token base checkpoint and keeps training on the base corpus "
+            "with 2x T4 under DistributedDataParallel. Global batch is unchanged "
+            "(65,536 tokens/step), so the effective optimization stays comparable."),
+        _code("""
+import os, sys, subprocess
+from pathlib import Path
+
+os.chdir('/kaggle/working')
+if not Path('electron').exists():
+    subprocess.run(['git', 'clone', '--depth', '1',
+                    'https://github.com/uchitchakma/electron', 'electron'], check=True)
+PROJ = '/kaggle/working/electron'
+print('PROJ =', PROJ)
+
+import torch
+print('torch', torch.__version__, 'cuda', torch.cuda.is_available())
+if torch.cuda.is_available():
+    for i in range(torch.cuda.device_count()):
+        p = torch.cuda.get_device_properties(i)
+        print(f'GPU {i}: {p.name}, {p.total_memory/1e9:.1f} GB')
+"""),
+        _md("## Data and checkpoint\nOne corpus for both ranks (each rank reads a disjoint shard), one shared checkpoint."),
+        _code(f"""
+import glob, json, shutil
+from pathlib import Path
+
+tok = glob.glob('/kaggle/input/**/tokenizer.json', recursive=True)[0]
+train = glob.glob('/kaggle/input/**/train.bin', recursive=True)[0]
+val = glob.glob('/kaggle/input/**/val.bin', recursive=True)[0]
+stats = glob.glob('/kaggle/input/**/stats.json', recursive=True)[0]
+ckpt = glob.glob('/kaggle/input/**/latest.pt', recursive=True)[0]
+print('tokenizer', tok); print('train', train); print('val', val); print('ckpt', ckpt)
+
+cfg = json.loads(Path(f'{{PROJ}}/configs/electron-100m.json').read_text())
+st = json.loads(Path(stats).read_text())
+cfg['train'].update({{
+    'data': train, 'val_data': val, 'tokenizer': tok,
+    'val_bytes': int(st['val_bytes']),
+    'grad_accum': 4,          # 8 x 4 x 1024 x 2 ranks = 65,536 tokens/step
+    'warmup_steps': 0,
+    'lr': 1.2e-4,
+    'min_lr_ratio': 0.25,
+    'max_steps': {max_steps},
+}})
+Path('config_ddp.json').write_text(json.dumps(cfg, indent=2))
+print(json.dumps(cfg['train'], indent=2)[:1200])
+
+Path('runs/electron-100m-ddp').mkdir(parents=True, exist_ok=True)
+shutil.copy(ckpt, 'runs/electron-100m-ddp/latest.pt')
+print('seeded resume checkpoint from', ckpt)
+"""),
+        _md("## Train with 2 GPUs (DDP)\nStops gracefully after the time limit and checkpoints every 500 steps."),
+        _code(f"""
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1',
+           PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True')
+cmd = [sys.executable, '-m', 'torch.distributed.run', '--standalone', '--nproc_per_node=2',
+       '--module', 'electron.train', '--config', 'config_ddp.json',
+       '--out', 'runs/electron-100m-ddp', '--resume', '--max-hours', '{max_hours}']
+print('RUN', ' '.join(cmd), flush=True)
+r = subprocess.run(cmd, env=env)
+print('training exit code:', r.returncode)
+"""),
+        _md("## Metrics"),
+        _code("""
+from pathlib import Path
+p = Path('runs/electron-100m-ddp/metrics.csv')
+if p.exists():
+    print(p.read_text()[-4000:])
+print('output files:', sorted(str(x) for x in Path('runs/electron-100m-ddp').glob('*')))
+"""),
+    ]
+
+    nb = {
+        "cells": cells,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python", "version": "3.11"},
+        },
+        "nbformat": 4, "nbformat_minor": 5,
+    }
+    (out / "ddp_train.ipynb").write_text(json.dumps(nb, indent=1))
+    (out / "kernel-metadata.json").write_text(json.dumps({
+        "id": f"{username}/{branch_name}",
+        "title": "Electron DDP Train",
+        "code_file": "ddp_train.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_internet": True,
+        "dataset_sources": [corpus_dataset, ckpt_dataset],
+        "competition_sources": [],
+        "kernel_sources": [],
+    }, indent=2))
+    print(f"[kaggle] DDP train kernel ready: {out} ({username}/{branch_name})")
+    return out
+
+
 if __name__ == "__main__":
     build_dataset()
     build_kernel()

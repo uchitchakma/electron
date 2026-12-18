@@ -47,3 +47,22 @@ def test_ddp_smoke_kernel(tmp_path, monkeypatch):
     assert "scripts/ddp_smoke.py" in code
     script = (Path(__file__).resolve().parent.parent / "scripts" / "ddp_smoke.py").read_text()
     assert "DistributedDataParallel" in script
+
+
+def test_ddp_train_kernel(tmp_path, monkeypatch):
+    monkeypatch.setattr(bk, "KAGGLE", tmp_path)
+    out = bk.build_ddp_train_kernel(username="chakmauchit", extra_tokens=65536 * 10)
+
+    meta = json.loads((out / "kernel-metadata.json").read_text())
+    assert meta["id"] == "chakmauchit/electron-ddp-train"
+    assert meta["enable_gpu"] is True
+    assert "chakmauchit/electron-corpus" in meta["dataset_sources"]
+    assert "chakmauchit/electron-ckpt" in meta["dataset_sources"]
+
+    nb = json.loads((out / "ddp_train.ipynb").read_text())
+    code = "\n".join("".join(c.get("source", [])) for c in nb["cells"])
+    assert "nproc_per_node=2" in code
+    assert "'--module', 'electron.train'" in code
+    assert "'--resume'" in code
+    assert "'grad_accum': 4" in code
+    assert "'max_steps': 15269" in code
