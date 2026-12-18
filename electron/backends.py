@@ -13,13 +13,20 @@ import torch
 
 
 def pick_device(requested: str = "auto") -> torch.device:
-    """Resolve a device string, preferring an available TPU when set to auto."""
+    """Resolve a device string, preferring a real TPU when set to auto.
+
+    Never silently fall back to XLA-on-CPU: torch_xla defaults PJRT to CPU when
+    the TPU plugin is not initialised, which looks like an "xla" device but runs
+    orders of magnitude slower. `auto` only picks XLA when the backend really
+    reports TPU; an explicit "xla" request is verified by `verify_tpu_device`.
+    """
     if requested != "auto":
         return torch.device(requested)
     try:  # TPU first: on a TPU VM, torch.cuda is not available anyway
-        import torch_xla.core.xla_model as xm
+        import torch_xla.runtime as xr
 
-        return xm.xla_device()
+        if xr.device_type() == "TPU":
+            return xr.device()
     except Exception:
         pass
     if torch.cuda.is_available():
@@ -27,6 +34,34 @@ def pick_device(requested: str = "auto") -> torch.device:
     if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
         return torch.device("mps")
     return torch.device("cpu")
+
+
+def xla_device_type() -> str | None:
+    """PJRT backend name ('TPU', 'CPU', ...) or None if torch_xla is absent."""
+    try:
+        import torch_xla.runtime as xr
+
+        return xr.device_type()
+    except Exception:
+        return None
+
+
+def verify_tpu_device(device: torch.device) -> torch.device:
+    """Raise unless `device` is XLA backed by real TPU silicon.
+
+    Guards against the silent PJRT-on-CPU fallback: a kernel that requests TPU
+    but runs on CPU must fail loudly instead of crawling at ~100 tok/s.
+    """
+    if device.type != "xla":
+        return device
+    kind = xla_device_type()
+    if kind != "TPU":
+        raise RuntimeError(
+            f"XLA device requested but PJRT backend is {kind!r}, not 'TPU'. "
+            "Set PJRT_DEVICE=TPU before importing torch_xla and check that "
+            "libtpu is discoverable on this VM."
+        )
+    return device
 
 
 def is_xla(device: torch.device) -> bool:
@@ -80,6 +115,16 @@ def mark_step(device: torch.device) -> None:
         import torch_xla.core.xla_model as xm
 
         xm.mark_step()
+
+
+def xla_world_size() -> int:
+    """Data-parallel degree of the current XLA process (1 on a single-core VM)."""
+    try:
+        import torch_xla.core.xla_model as xm
+
+        return xm.world_size()
+    except Exception:
+        return 1
 
 
 def sync(t: torch.Tensor) -> float:

@@ -40,7 +40,7 @@ from pathlib import Path
 
 import torch
 
-from .backends import autocast, mark_step, needs_scaler, optimizer_step, pick_device
+from .backends import autocast, mark_step, needs_scaler, optimizer_step, pick_device, verify_tpu_device
 from .data import TokenDataset, shard_range
 from .generate import load_model
 
@@ -176,7 +176,7 @@ def worker_train(global_dir: str | Path, data: str, out: str | Path, worker_id: 
     """Train `steps` steps from the round's global weights and submit a delta."""
     global_dir, out = Path(global_dir), Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    dev = pick_device(device)
+    dev = verify_tpu_device(pick_device(device))
     before, cfg, meta = load_round(global_dir)
     model, _ = load_model(global_dir / "global.pt", torch.device("cpu"))
     model.to(dev).train()

@@ -250,7 +250,7 @@ cfg['train'].update({{
 Path('config_kaggle_100m.json').write_text(json.dumps(cfg, indent=2))
 
 env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1',
-           PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True')
+           PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True', PJRT_DEVICE='TPU')
 r = subprocess.run([sys.executable, '-m', 'electron.train',
                     '--config', 'config_kaggle_100m.json',
                     '--out', 'runs/electron-100m',
@@ -310,6 +310,7 @@ def build_tpu_smoke_kernel() -> None:
             "device, then runs a DiLoCo worker round on TPU and aggregates it on CPU."),
         _code("""
 import os, sys, glob, json, subprocess, time
+os.environ.setdefault('PJRT_DEVICE', 'TPU')
 from pathlib import Path
 
 os.chdir('/kaggle/working')
@@ -335,7 +336,10 @@ try:
     import torch
     import torch_xla
     import torch_xla.core.xla_model as xm
+    import torch_xla.runtime as xr
     dev = xm.xla_device()
+    print('PJRT device type:', xr.device_type())
+    assert xr.device_type() == 'TPU', 'PJRT backend is not TPU (silent CPU fallback)'
     print('torch', torch.__version__, 'torch_xla', torch_xla.__version__, 'device', dev)
     XLA_OK = True
 except Exception as e:
@@ -447,9 +451,13 @@ def _pip(*pkgs):
     print('pip', ' '.join(pkgs), '->', r.returncode)
     if r.returncode: print((r.stderr or r.stdout)[-800:])
 _pip('torch==2.8.0', 'torch_xla[tpu]==2.8.1')
-import torch, torch_xla
+import torch, torch_xla, os
+os.environ.setdefault('PJRT_DEVICE', 'TPU')
 import torch_xla.core.xla_model as xm
+import torch_xla.runtime as xr
 dev = xm.xla_device()
+print('PJRT device type:', xr.device_type())
+assert xr.device_type() == 'TPU', 'PJRT backend is not TPU (silent CPU fallback)'
 DEVICE = 'xla'
 print('torch', torch.__version__, 'torch_xla', torch_xla.__version__, 'device', dev)
 """
@@ -557,9 +565,13 @@ def _pip(*pkgs):
         print((r.stderr or r.stdout)[-800:])
 _pip('torch==2.8.0', 'torch_xla[tpu]==2.8.1')
 
-import torch, torch_xla
+import torch, torch_xla, os
+os.environ.setdefault('PJRT_DEVICE', 'TPU')
 import torch_xla.core.xla_model as xm
+import torch_xla.runtime as xr
 dev = xm.xla_device()
+print('PJRT device type:', xr.device_type())
+assert xr.device_type() == 'TPU', 'PJRT backend is not TPU (silent CPU fallback)'
 print('torch', torch.__version__, 'torch_xla', torch_xla.__version__, 'device', dev)
 """),
         _md("## Resume data + checkpoint"),
@@ -589,7 +601,7 @@ cfg['train'].update({{
 Path('config_tpu_100m.json').write_text(json.dumps(cfg, indent=2))
 
 env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1',
-           PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True')
+           PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True', PJRT_DEVICE='TPU')
 r = subprocess.run([sys.executable, '-m', 'electron.train',
                     '--config', 'config_tpu_100m.json',
                     '--out', 'runs/electron-100m',

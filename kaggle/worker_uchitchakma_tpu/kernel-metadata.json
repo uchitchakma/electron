@@ -9,8 +9,7 @@
   "enable_tpu": true,
   "enable_internet": true,
   "dataset_sources": [
-    "uchitchakma/electron-round100m",
-    "uchitchakma/electron-corpus"
+    "uchitchakma/electron-round0"
   ],
   "competition_sources": [],
   "kernel_sources": []

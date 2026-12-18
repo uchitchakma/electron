@@ -18,7 +18,7 @@ from pathlib import Path
 import torch
 
 from .backends import autocast as backend_autocast
-from .backends import mark_step, optimizer_step, pick_device as backend_pick_device
+from .backends import mark_step, optimizer_step, pick_device as backend_pick_device, verify_tpu_device
 from .data import TokenDataset
 from .model import ModelConfig, Electron
 
@@ -161,7 +161,7 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "config.json").write_text(json.dumps(cfg, indent=2))
 
-    device = pick_device(args.device)
+    device = verify_tpu_device(pick_device(args.device))
     autocast_factory, scaler = make_autocast(device, args.dtype)
     print(f"[train] device={device} dtype={args.dtype} "
           f"gpu_capability={torch.cuda.get_device_capability(device) if device.type == 'cuda' else 'n/a'} "
