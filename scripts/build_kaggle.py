@@ -747,7 +747,7 @@ r = subprocess.run([sys.executable, f'{{PROJ}}/scripts/build_corpus.py',
                     '--target-tokens', '{target_tokens}',
                     '--val-tokens', '5000000',
                     '--mix', 'code-math',
-                    '--tokenizer', 'data_base/tokenizer.json'], env=env)
+                    '--tokenizer', 'data_base/tokenizer.json'], env=env, timeout=1800)
 print('corpus exit code:', r.returncode, f'({{time.time()-t0:.1f}}s)')
 assert r.returncode == 0, 'code+math corpus build failed'
 print(Path('data_branch/stats.json').read_text()[:2500])

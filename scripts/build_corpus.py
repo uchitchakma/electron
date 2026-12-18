@@ -16,6 +16,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import sys
 import time
 from pathlib import Path
 from typing import Iterable, Iterator
@@ -315,3 +317,9 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+    # Hugging Face streaming leaves a non-daemon thread (and a multiprocessing
+    # semaphore) alive, so the interpreter hangs forever at shutdown after all
+    # files are written. Everything is flushed and closed by now: exit hard.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
