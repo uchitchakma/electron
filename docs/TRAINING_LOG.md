@@ -41,7 +41,7 @@ years old. One day, Lucy saw a very special box. Inside the box was a toy..."*
 |---|---|---|---|---|---|
 | 1 | v2 | 0 → 5,897 | 386.5M | best val_loss **3.2564** (ppl 25.96), bpb **1.0346** @ step 5,000 | `--max-hours 8` |
 | 2 | v4 | 5,897 → 13,360 | +488.9M (**875.6M** total) | best val_loss **2.9581** (ppl 19.27), bpb **0.9398** @ step 13,000 | 11h cap |
-| 3 | v5 | 13,379 → 15,259 | 876.8M → 1.000B (in progress) | resumed from `electron-ckpt/latest.pt` | `--max-hours 2.3` |
+| 3 | v5 | 13,379 → 15,259 | 876.8M → 1.000B | best val_loss **2.9328** (ppl 18.77), bpb **0.9318** @ step 15,000 | completed |
 
 The 100M model writes coherent short stories at 875.6M tokens
 (`final_samples.txt`); it is still a base text model, not a chat model.
@@ -77,6 +77,12 @@ What this says: the multi-device protocol works (deltas from two accounts and tw
 hardware types merge correctly), but 100 inner steps at a conservative LR barely move
 an already-trained 100M model. Distributed training buys wall-clock, not quality.
 The warmup fix turned divergence into a neutral step.
+
+### DDP within one session (2× T4)
+
+- Smoke test on `deepikalobo/electron-ddp-smoke` (100M config, synthetic tokens): 1 GPU **17,418.9 tok/s** vs 2-GPU DDP **33,130.5 tok/s** = **1.90×**; replicas bit-identical (`sync_max_diff` 0.0); 9.18 GB peak per GPU at batch 8 × accum 4.
+- DDP support added to `electron/train.py`: per-rank data sharding, rank-0 logging/eval/checkpoints, `no_sync` gradient accumulation, and an agreed time-limit stop so ranks never hang. Covered by a 2-rank gloo end-to-end test (`tests/test_train_ddp.py`).
+- Overnight continuation kernel `chakmauchit/electron-ddp-train` resumes the 1B checkpoint on the base corpus for another ~1B tokens at the same global batch (65,536 tokens/step), warm-restarted at lr 1.2e-4 decaying to 25%.
 
 Throughput ~13.5k tokens/s. A T4 OOM at micro-batch 16 was fixed with batch 8 × accum 8 and `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`.
 
