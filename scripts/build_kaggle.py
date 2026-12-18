@@ -671,7 +671,7 @@ def build_code_branch_kernel(username: str | None = None,
                              ckpt_dataset: str | None = None,
                              target_tokens: int = 250_000_000,
                              max_hours: float = 8.0,
-                             branch_name: str = "electron-code-branch") -> Path:
+                             branch_name: str = "electron-code-math-branch") -> Path:
     """Code+math branch: resume the 100M model on a new corpus with the same tokenizer/val.
 
     Writes a self-contained Kaggle notebook that clones the repo, builds a code+math

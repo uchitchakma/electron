@@ -15,7 +15,7 @@ def test_code_branch_kernel_metadata_and_cells(tmp_path, monkeypatch):
         username="chakmauchit", target_tokens=123_000_000, max_hours=6.0)
 
     meta = json.loads((out / "kernel-metadata.json").read_text())
-    assert meta["id"] == "chakmauchit/electron-code-branch"
+    assert meta["id"] == "chakmauchit/electron-code-math-branch"
     assert meta["enable_gpu"] is True
     assert meta["enable_internet"] is True
     assert "chakmauchit/electron-corpus" in meta["dataset_sources"]
