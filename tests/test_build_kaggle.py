@@ -1,0 +1,30 @@
+"""Checks for the Kaggle notebook builders (no network)."""
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import build_kaggle as bk  # noqa: E402
+
+
+def test_code_branch_kernel_metadata_and_cells(tmp_path, monkeypatch):
+    monkeypatch.setattr(bk, "KAGGLE", tmp_path)
+    out = bk.build_code_branch_kernel(
+        username="chakmauchit", target_tokens=123_000_000, max_hours=6.0)
+
+    meta = json.loads((out / "kernel-metadata.json").read_text())
+    assert meta["id"] == "chakmauchit/electron-code-branch"
+    assert meta["enable_gpu"] is True
+    assert meta["enable_internet"] is True
+    assert "chakmauchit/electron-corpus" in meta["dataset_sources"]
+    assert "chakmauchit/electron-ckpt" in meta["dataset_sources"]
+
+    nb = json.loads((out / "code_branch.ipynb").read_text())
+    code = "\n".join("".join(c.get("source", [])) for c in nb["cells"])
+    assert "'--mix', 'code-math'" in code
+    assert "'--target-tokens', '123000000'" in code
+    assert "data_base/val.bin" in code
+    assert "electron-code-branch" in code
+    assert "'--resume'" in code

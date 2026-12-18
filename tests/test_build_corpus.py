@@ -1,5 +1,6 @@
 """Checks for the streaming corpus builder (no network: streams are faked)."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -80,3 +81,49 @@ def test_fast_tokenizer_matches_our_format():
     assert tok.special_tokens == BPETokenizer().special_tokens
     text = "Once upon a time, the dog ran in the garden."
     assert tok.decode(tok.encode(text)) == text
+
+
+def test_code_math_mix_preset_has_code_and_math():
+    shares = {bc.source_key(d, c): s for d, c, s in bc.CODE_MATH_MIX}
+    assert any(k.startswith("codeparrot/") for k in shares)
+    assert any("math" in k for k in shares)
+    assert abs(sum(shares.values()) - 1.0) < 1e-9
+
+
+def test_cli_reuses_tokenizer_with_code_math_mix(tmp_path, monkeypatch):
+    docs = {bc.source_key(d, c): [
+                f"doc {i} Once upon a time there was a little girl." for i in range(120)]
+            for d, c, _ in bc.CODE_MATH_MIX}
+
+    def fake_stream(dataset_id, config, split="train"):
+        yield from docs[bc.source_key(dataset_id, config)]
+
+    monkeypatch.setattr(bc, "stream_documents", fake_stream)
+    monkeypatch.setattr(bc, "collect_sample", lambda mix, max_chars, log=print: SAMPLE)
+
+    def fail_train(*a, **k):  # reusing --tokenizer must not retrain
+        raise AssertionError("tokenizer was retrained despite --tokenizer")
+
+    monkeypatch.setattr(bc, "train_tokenizer_fast", fail_train)
+
+    tok = _tok()
+    tok_path = tmp_path / "base_tok.json"
+    tok.save(tok_path)
+    out = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", [
+        "build_corpus.py", "--out", str(out), "--mix", "code-math",
+        "--tokenizer", str(tok_path), "--target-tokens", "300",
+        "--val-tokens", "80", "--min-doc-tokens", "10",
+    ])
+    bc.main()
+
+    loaded = BPETokenizer.load(out / "tokenizer.json")
+    assert loaded.vocab_size == tok.vocab_size
+    assert loaded.encode(SAMPLE) == tok.encode(SAMPLE)
+    assert (out / "train.bin").stat().st_size == 300 * 2
+    stats = json.loads((out / "stats.json").read_text())
+    assert stats["train_tokens"] == 300
+    assert set(stats["sources"]) == set(docs)
+    tokens = {k: v["tokens"] for k, v in stats["sources"].items()}
+    assert tokens["codeparrot/codeparrot-clean"] > 0
+    assert any("math" in k and n > 0 for k, n in tokens.items())

@@ -666,6 +666,161 @@ print(p.read_text()[-3000:] if p.exists() else 'NO METRICS')
     print(f"[kaggle] TPU training kernel ready: {out}")
 
 
+def build_code_branch_kernel(username: str | None = None,
+                             corpus_dataset: str | None = None,
+                             ckpt_dataset: str | None = None,
+                             target_tokens: int = 250_000_000,
+                             max_hours: float = 8.0,
+                             branch_name: str = "electron-code-branch") -> Path:
+    """Code+math branch: resume the 100M model on a new corpus with the same tokenizer/val.
+
+    Writes a self-contained Kaggle notebook that clones the repo, builds a code+math
+    train shard with the base 32k tokenizer, and continues training from the base
+    checkpoint to max_steps (1B tokens) while evaluating on the base validation set.
+    """
+    username = username or USERNAME
+    corpus_dataset = corpus_dataset or f"{username}/electron-corpus"
+    ckpt_dataset = ckpt_dataset or f"{username}/electron-ckpt"
+    out = KAGGLE / f"code_branch_{username}"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    cells = [
+        _md(f"# Electron-100M code+math branch (`{username}`)\n\n"
+            "Continues from the 876.8M-token checkpoint on a disjoint code+math corpus "
+            "(codeparrot-clean + open-web-math + finemath-4plus + fineweb-edu + cosmopedia-v2), "
+            "using the base 32k tokenizer and base validation set for direct comparison "
+            "with the main 1B run."),
+        _code("""
+import os, sys, time, subprocess, json, glob, shutil
+from pathlib import Path
+
+os.chdir('/kaggle/working')
+if not Path('electron').exists():
+    subprocess.run(['git', 'clone', '--depth', '1',
+                    'https://github.com/uchitchakma/electron', 'electron'], check=True)
+PROJ = '/kaggle/working/electron'
+sys.path.insert(0, PROJ)
+print('PROJ =', PROJ)
+
+import torch
+print('torch', torch.__version__, 'cuda', torch.cuda.is_available())
+if torch.cuda.is_available():
+    for i in range(torch.cuda.device_count()):
+        p = torch.cuda.get_device_properties(i)
+        print(f'GPU {i}: {p.name}, {p.total_memory/1e9:.1f} GB')
+"""),
+        _md("## Dependencies\n`datasets` streams the public code/math sources."),
+        _code("""
+subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-U',
+                'datasets', 'huggingface_hub'], check=False)
+import datasets
+print('datasets', datasets.__version__)
+"""),
+        _md("## Base tokenizer, validation set and checkpoint"),
+        _code("""
+base = Path('data_base'); base.mkdir(exist_ok=True)
+tok_hits = glob.glob('/kaggle/input/**/tokenizer.json', recursive=True)
+val_hits = glob.glob('/kaggle/input/**/val.bin', recursive=True)
+stats_hits = glob.glob('/kaggle/input/**/stats.json', recursive=True)
+assert tok_hits and val_hits and stats_hits, 'base corpus dataset not mounted'
+shutil.copy(tok_hits[0], base / 'tokenizer.json')
+shutil.copy(val_hits[0], base / 'val.bin')
+shutil.copy(stats_hits[0], base / 'stats.json')
+base_stats = json.loads((base / 'stats.json').read_text())
+print('base tokenizer:', tok_hits[0])
+print('base stats:', base_stats)
+
+ckpts = glob.glob('/kaggle/input/**/latest.pt', recursive=True)
+assert ckpts, 'checkpoint dataset not mounted'
+Path('runs/electron-code-branch').mkdir(parents=True, exist_ok=True)
+shutil.copy(ckpts[0], 'runs/electron-code-branch/latest.pt')
+print('resuming from', ckpts[0])
+"""),
+        _md("## Build the code+math train corpus\nSame 32k tokenizer; streams code and math into uint16 tokens."),
+        _code(f"""
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1')
+t0 = time.time()
+r = subprocess.run([sys.executable, f'{{PROJ}}/scripts/build_corpus.py',
+                    '--out', 'data_branch',
+                    '--target-tokens', '{target_tokens}',
+                    '--val-tokens', '5000000',
+                    '--mix', 'code-math',
+                    '--tokenizer', 'data_base/tokenizer.json'], env=env)
+print('corpus exit code:', r.returncode, f'({{time.time()-t0:.1f}}s)')
+assert r.returncode == 0, 'code+math corpus build failed'
+print(Path('data_branch/stats.json').read_text()[:2500])
+"""),
+        _md("## Train the branch\nResumes at step 13,379 (876.8M tokens) and runs to the config's 15,259 steps (1B tokens)."),
+        _code(f"""
+cfg = json.loads(Path(f'{{PROJ}}/configs/electron-100m.json').read_text())
+base_stats = json.loads(Path('data_base/stats.json').read_text())
+branch_stats = json.loads(Path('data_branch/stats.json').read_text())
+assert branch_stats['train_tokens'] >= 130_000_000, branch_stats['train_tokens']
+cfg['train'].update({{
+    'data': 'data_branch/train.bin',
+    'val_data': 'data_base/val.bin',
+    'tokenizer': 'data_base/tokenizer.json',
+    'val_bytes': int(base_stats['val_bytes']),
+}})
+Path('config_code_branch.json').write_text(json.dumps(cfg, indent=2))
+meta = {{
+    'branch': '{branch_name}',
+    'mix': 'code-math',
+    'branch_train_tokens': branch_stats['train_tokens'],
+    'base_ckpt': ckpts[0],
+    'base_val_bytes': int(base_stats['val_bytes']),
+}}
+Path('branch_meta.json').write_text(json.dumps(meta, indent=2))
+print(json.dumps(meta, indent=2))
+
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1',
+           PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True')
+r = subprocess.run([sys.executable, '-m', 'electron.train',
+                    '--config', 'config_code_branch.json',
+                    '--out', 'runs/electron-code-branch',
+                    '--resume',
+                    '--max-hours', '{max_hours}'], env=env)
+print('training exit code:', r.returncode)
+"""),
+        _md("## Metrics and artifacts"),
+        _code("""
+for name in ('metrics.csv', 'samples.txt', 'final_samples.txt'):
+    p = Path('runs/electron-code-branch') / name
+    if p.exists():
+        print(f'===== {name} =====')
+        print(p.read_text()[-4000:])
+print('output files:', sorted(str(p) for p in Path('runs/electron-code-branch').glob('*')))
+"""),
+    ]
+
+    nb = {
+        "cells": cells,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python", "version": "3.11"},
+        },
+        "nbformat": 4, "nbformat_minor": 5,
+    }
+    (out / "code_branch.ipynb").write_text(json.dumps(nb, indent=1))
+    (out / "kernel-metadata.json").write_text(json.dumps({
+        "id": f"{username}/{branch_name}",
+        "title": "Electron Code Math Branch",
+        "code_file": "code_branch.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_internet": True,
+        "dataset_sources": [corpus_dataset, ckpt_dataset],
+        "competition_sources": [],
+        "kernel_sources": [],
+    }, indent=2))
+    print(f"[kaggle] code branch kernel ready: {out} ({username}/{branch_name})")
+    return out
+
+
 if __name__ == "__main__":
     build_dataset()
     build_kernel()

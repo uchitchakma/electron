@@ -32,6 +32,18 @@ MIX: list[tuple[str, str | None, float]] = [
     ("HuggingFaceTB/smollm-corpus", "cosmopedia-v2", 0.05),
 ]
 
+# Code + math pass. `smollm-corpus/python-edu` is metadata-only (no text field);
+# codeparrot-clean streams actual Python files. Same tokenizer as the base corpus.
+CODE_MATH_MIX: list[tuple[str, str | None, float]] = [
+    ("codeparrot/codeparrot-clean", None, 0.50),
+    ("open-web-math/open-web-math", None, 0.15),
+    ("HuggingFaceTB/finemath", "finemath-4plus", 0.10),
+    ("HuggingFaceTB/smollm-corpus", "fineweb-edu-dedup", 0.20),
+    ("HuggingFaceTB/smollm-corpus", "cosmopedia-v2", 0.05),
+]
+
+MIXES = {"base": MIX, "code-math": CODE_MATH_MIX}
+
 TEXT_FIELDS = ("text", "content", "story", "code")
 
 
@@ -265,23 +277,31 @@ def main() -> None:
     ap.add_argument("--sample-mb", type=int, default=20, help="text used to train the tokenizer")
     ap.add_argument("--min-doc-tokens", type=int, default=50)
     ap.add_argument("--max-doc-tokens", type=int, default=100_000)
+    ap.add_argument("--mix", choices=sorted(MIXES), default="base")
+    ap.add_argument("--tokenizer", default=None,
+                    help="reuse an existing tokenizer.json instead of training one")
     args = ap.parse_args()
+    mix = MIXES[args.mix]
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
     tok_path = out / "tokenizer.json"
-    if tok_path.exists():
+    if args.tokenizer:
+        tok = BPETokenizer.load(args.tokenizer)
+        tok.save(tok_path)
+        print(f"[corpus] reusing tokenizer {tok} from {args.tokenizer}")
+    elif tok_path.exists():
         tok = BPETokenizer.load(tok_path)
         print(f"[corpus] reusing tokenizer {tok}")
     else:
-        sample = collect_sample(MIX, args.sample_mb << 20)
+        sample = collect_sample(mix, args.sample_mb << 20)
         trainer = train_tokenizer_fast if args.tokenizer_backend == "fast" else train_tokenizer_slow
         tok = trainer([sample], args.vocab_size)
         tok.save(tok_path)
 
     # Measure encoding speed on a small slice before committing to the full run.
-    probe = collect_sample(MIX, 5 << 20)
+    probe = collect_sample(mix, 5 << 20)
     t0 = time.time()
     probe_ids = tok.encode(probe)
     rate = len(probe_ids) / max(time.time() - t0, 1e-9)
@@ -289,7 +309,7 @@ def main() -> None:
     if rate < 1e6:
         print("[corpus] WARNING: slow encode; consider --vocab-size 16384")
 
-    build_corpus(out, tok, args.target_tokens, args.val_tokens,
+    build_corpus(out, tok, args.target_tokens, args.val_tokens, mix=mix,
                  min_doc_tokens=args.min_doc_tokens, max_doc_tokens=args.max_doc_tokens)
 
 
