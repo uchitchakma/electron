@@ -28,3 +28,22 @@ def test_code_branch_kernel_metadata_and_cells(tmp_path, monkeypatch):
     assert "data_base/val.bin" in code
     assert "electron-code-branch" in code
     assert "'--resume'" in code
+
+
+def test_ddp_smoke_kernel(tmp_path, monkeypatch):
+    monkeypatch.setattr(bk, "KAGGLE", tmp_path)
+    out = bk.build_ddp_smoke_kernel(username="deepikalobo")
+
+    meta = json.loads((out / "kernel-metadata.json").read_text())
+    assert meta["id"] == "deepikalobo/electron-ddp-smoke"
+    assert meta["enable_gpu"] is True
+    assert meta["dataset_sources"] == []
+
+    nb = json.loads((out / "ddp_smoke.ipynb").read_text())
+    code = "\n".join("".join(c.get("source", [])) for c in nb["cells"])
+    assert "torch.distributed.run" in code
+    assert "nproc_per_node={nproc}" in code
+    assert "('single', 1), ('ddp', 2)" in code
+    assert "scripts/ddp_smoke.py" in code
+    script = (Path(__file__).resolve().parent.parent / "scripts" / "ddp_smoke.py").read_text()
+    assert "DistributedDataParallel" in script

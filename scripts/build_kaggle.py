@@ -821,6 +821,76 @@ print('output files:', sorted(str(p) for p in Path('runs/electron-code-branch').
     return out
 
 
+def build_ddp_smoke_kernel(username: str | None = None,
+                           branch_name: str = "electron-ddp-smoke") -> Path:
+    """2xT4 DDP smoke test: 1-GPU vs 2-GPU throughput on the 100M config (synthetic tokens)."""
+    username = username or USERNAME
+    out = KAGGLE / f"ddp_smoke_{username}"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    cells = [
+        _md("# Electron 2xT4 DDP smoke test\n\n"
+            "Checks whether `torch.distributed.run` + NCCL + DDP works across both "
+            "Kaggle T4 GPUs and measures tokens/sec for 1 GPU vs 2 GPUs on the 100M config. "
+            "Uses synthetic tokens (no dataset mounted)."),
+        _code("""
+import os, sys, subprocess
+from pathlib import Path
+
+os.chdir('/kaggle/working')
+if not Path('electron').exists():
+    subprocess.run(['git', 'clone', '--depth', '1',
+                    'https://github.com/uchitchakma/electron', 'electron'], check=True)
+PROJ = '/kaggle/working/electron'
+print('PROJ =', PROJ)
+
+import torch
+print('torch', torch.__version__, 'cuda', torch.cuda.is_available())
+if torch.cuda.is_available():
+    for i in range(torch.cuda.device_count()):
+        p = torch.cuda.get_device_properties(i)
+        print(f'GPU {i}: {p.name}, {p.total_memory/1e9:.1f} GB')
+"""),
+        _md("## Run 1 GPU then 2 GPU DDP\nSame global tokens/step (batch 8 x accum 8 x seq 1024 = 65,536 tokens/step)."),
+        _code("""
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1')
+for tag, nproc in (('single', 1), ('ddp', 2)):
+    cmd = [sys.executable, '-m', 'torch.distributed.run', '--standalone',
+           f'--nproc_per_node={nproc}', 'scripts/ddp_smoke.py', '--tag', tag]
+    print('RUN', ' '.join(cmd), flush=True)
+    r = subprocess.run(cmd, cwd=PROJ, env=env)
+    print('EXIT', tag, r.returncode, flush=True)
+"""),
+    ]
+
+    nb = {
+        "cells": cells,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python", "version": "3.11"},
+        },
+        "nbformat": 4, "nbformat_minor": 5,
+    }
+    (out / "ddp_smoke.ipynb").write_text(json.dumps(nb, indent=1))
+    (out / "kernel-metadata.json").write_text(json.dumps({
+        "id": f"{username}/{branch_name}",
+        "title": "Electron DDP Smoke",
+        "code_file": "ddp_smoke.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_internet": True,
+        "dataset_sources": [],
+        "competition_sources": [],
+        "kernel_sources": [],
+    }, indent=2))
+    print(f"[kaggle] DDP smoke kernel ready: {out} ({username}/{branch_name})")
+    return out
+
+
 if __name__ == "__main__":
     build_dataset()
     build_kernel()
