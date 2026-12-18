@@ -321,24 +321,33 @@ sys.path.insert(0, PROJ)
 print('PROJ =', PROJ)
 
 def _pip(*pkgs):
-    r = subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', *pkgs], capture_output=True, text=True)
+    cmd = [sys.executable, '-m', 'pip', 'uninstall', '-y', *pkgs[1:]] if pkgs and pkgs[0] == 'uninstall' else [sys.executable, '-m', 'pip', 'install', '-q', *pkgs]
+    r = subprocess.run(cmd, capture_output=True, text=True)
     print('pip', ' '.join(pkgs), '->', r.returncode)
     if r.returncode:
         print((r.stderr or r.stdout)[-800:])
     return r.returncode
 
-# Kaggle's image has torch 2.11 but the TPU wheel resolved to torch_xla 2.8.1.
-# Pin a matching pair in this disposable VM.
-_pip('torch==2.8.0', 'torch_xla[tpu]==2.8.1')
+# Install the matching pair together. Do NOT downgrade torch alone:
+# torch_xla ships no wheel for Kaggle's newer torch, and a lone downgrade
+# breaks the _XLAC ABI and hangs device initialisation.
+_pip('uninstall', '-y', 'tensorflow')
+_pip('--no-deps', 'libtpu==0.0.21.1')
+_pip('torch==2.9.0', 'torch_xla==2.9.0')
+import torch_xla
+print('installed torch_xla:', torch_xla.__version__, flush=True)
 
+print('IMPORTING XLA...', flush=True)
 XLA_OK = False
 try:
     import torch
     import torch_xla
     import torch_xla.core.xla_model as xm
     import torch_xla.runtime as xr
+    print('calling xla_device...', flush=True)
     dev = xm.xla_device()
-    print('PJRT device type:', xr.device_type())
+    print('got device', dev, flush=True)
+    print('PJRT device type:', xr.device_type(), flush=True)
     assert xr.device_type() == 'TPU', 'PJRT backend is not TPU (silent CPU fallback)'
     print('torch', torch.__version__, 'torch_xla', torch_xla.__version__, 'device', dev)
     XLA_OK = True
@@ -447,12 +456,19 @@ def build_worker_kernel(username: str, device: str, worker_id: str,
         device_cell = """
 import subprocess, sys
 def _pip(*pkgs):
-    r = subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', *pkgs], capture_output=True, text=True)
+    cmd = [sys.executable, '-m', 'pip', 'uninstall', '-y', *pkgs[1:]] if pkgs and pkgs[0] == 'uninstall' else [sys.executable, '-m', 'pip', 'install', '-q', *pkgs]
+    r = subprocess.run(cmd, capture_output=True, text=True)
     print('pip', ' '.join(pkgs), '->', r.returncode)
     if r.returncode: print((r.stderr or r.stdout)[-800:])
-_pip('torch==2.8.0', 'torch_xla[tpu]==2.8.1')
-import torch, torch_xla, os
-os.environ.setdefault('PJRT_DEVICE', 'TPU')
+# Install the matching pair together. Do NOT downgrade torch alone:
+# torch_xla ships no wheel for Kaggle's newer torch, and a lone downgrade
+# breaks the _XLAC ABI and hangs device initialisation.
+_pip('uninstall', '-y', 'tensorflow')
+_pip('--no-deps', 'libtpu==0.0.21.1')
+_pip('torch==2.9.0', 'torch_xla==2.9.0')
+import os
+os.environ['PJRT_DEVICE'] = 'TPU'
+import torch, torch_xla
 import torch_xla.core.xla_model as xm
 import torch_xla.runtime as xr
 dev = xm.xla_device()
@@ -559,14 +575,16 @@ print('PROJ =', PROJ)
         _md("## XLA environment\nKaggle's image pairs torch 2.11 with an incompatible torch_xla; pin a matching pair."),
         _code("""
 def _pip(*pkgs):
-    r = subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', *pkgs], capture_output=True, text=True)
+    cmd = [sys.executable, '-m', 'pip', 'uninstall', '-y', *pkgs[1:]] if pkgs and pkgs[0] == 'uninstall' else [sys.executable, '-m', 'pip', 'install', '-q', *pkgs]
+    r = subprocess.run(cmd, capture_output=True, text=True)
     print('pip', ' '.join(pkgs), '->', r.returncode)
     if r.returncode:
         print((r.stderr or r.stdout)[-800:])
-_pip('torch==2.8.0', 'torch_xla[tpu]==2.8.1')
+_pip('uninstall', '-y', 'tensorflow')
 
-import torch, torch_xla, os
-os.environ.setdefault('PJRT_DEVICE', 'TPU')
+import os
+os.environ['PJRT_DEVICE'] = 'TPU'
+import torch, torch_xla
 import torch_xla.core.xla_model as xm
 import torch_xla.runtime as xr
 dev = xm.xla_device()
