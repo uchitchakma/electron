@@ -1,0 +1,16 @@
+{
+  "id": "uchitchakma/electron-tpu-docker",
+  "title": "Electron TPU Docker",
+  "code_file": "tpu_docker.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": true,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "TpuV5E8",
+  "docker_image": "pytorch/pytorch:2.9.0-cuda12.8-cudnn9-runtime"
+}

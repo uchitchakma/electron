@@ -8,9 +8,8 @@
   "enable_gpu": false,
   "enable_tpu": true,
   "enable_internet": true,
-  "dataset_sources": [
-    "uchitchakma/electron-code"
-  ],
+  "dataset_sources": [],
   "competition_sources": [],
-  "kernel_sources": []
+  "kernel_sources": [],
+  "machine_shape": "TpuV5E8"
 }
