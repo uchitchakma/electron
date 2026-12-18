@@ -8,6 +8,7 @@ seen, so training resumes exactly where it stopped.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import json
 import math
@@ -16,10 +17,11 @@ import time
 from pathlib import Path
 
 import torch
+import torch.distributed as dist
 
 from .backends import autocast as backend_autocast
 from .backends import mark_step, optimizer_step, pick_device as backend_pick_device, verify_tpu_device
-from .data import TokenDataset
+from .data import TokenDataset, shard_range
 from .model import ModelConfig, Electron
 
 PROMPTS = [
@@ -40,6 +42,24 @@ def get_lr(step: int, warmup: int, max_steps: int, base_lr: float, min_ratio: fl
 
 def pick_device(requested: str = "auto") -> torch.device:
     return backend_pick_device(requested)
+
+
+def init_distributed() -> tuple[int, int, int | None]:
+    """Join the process group when launched by torchrun; return (rank, world, local_rank).
+
+    Outside a launcher this is a no-op returning (0, 1, None), so single-GPU and
+    CPU runs take exactly the same path as before.
+    """
+    world_size = int(os.environ.get("WORLD_SIZE", "1"))
+    if world_size <= 1:
+        return 0, 1, None
+    rank = int(os.environ.get("RANK", "0"))
+    local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+    backend = "nccl" if torch.cuda.is_available() else "gloo"
+    dist.init_process_group(backend=backend)
+    if torch.cuda.is_available():
+        torch.cuda.set_device(local_rank)
+    return rank, world_size, local_rank
 
 
 def make_autocast(device: torch.device, dtype: str):
@@ -97,7 +117,7 @@ def sample(model: Electron, tokenizer, prompts: list[str], device, max_new_token
     return out_texts
 
 
-def load_checkpoint(path: Path, model: Electron, optimizer, device) -> dict:
+def load_checkpoint(path: Path, model: Electron, optimizer, device, log=print) -> dict:
     """Restore a checkpoint device-independently.
 
     map_location must be CPU: torch cannot restore storages tagged with an XLA
@@ -107,8 +127,8 @@ def load_checkpoint(path: Path, model: Electron, optimizer, device) -> dict:
     model.load_state_dict(ckpt["model"])
     saved_groups = [len(g["params"]) for g in ckpt["optimizer"]["param_groups"]]
     live_groups = [len(g["params"]) for g in optimizer.param_groups]
-    print(f"[train] ckpt step {ckpt.get('step')} optimizer groups saved={saved_groups} "
-          f"live={live_groups}")
+    log(f"[train] ckpt step {ckpt.get('step')} optimizer groups saved={saved_groups} "
+        f"live={live_groups}")
     try:
         optimizer.load_state_dict(ckpt["optimizer"])
         for state in optimizer.state.values():
@@ -117,15 +137,18 @@ def load_checkpoint(path: Path, model: Electron, optimizer, device) -> dict:
                     state[k] = v.to(device)
     except Exception as e:
         # Losing AdamW moments is far cheaper than losing the whole session.
-        print(f"[train] WARNING: optimizer restore failed ({type(e).__name__}: {e}); "
-              f"continuing with a fresh optimizer")
+        log(f"[train] WARNING: optimizer restore failed ({type(e).__name__}: {e}); "
+            f"continuing with a fresh optimizer")
     return ckpt
 
 
 def save_checkpoint(path: Path, model: Electron, optimizer, step: int, tokens_seen: int,
                     best_val: float, cfg: dict) -> None:
+    # Under DDP every replica holds the same weights; store the unwrapped module
+    # so checkpoints keep plain, launcher-independent parameter names.
+    module = model.module if hasattr(model, "module") else model
     torch.save({
-        "model": model.state_dict(),
+        "model": module.state_dict(),
         "optimizer": optimizer.state_dict(),
         "step": step,
         "tokens_seen": tokens_seen,
@@ -149,6 +172,10 @@ def main() -> None:
     ap.add_argument("--eval-batches", type=int, default=20)
     args = ap.parse_args()
 
+    rank, world_size, local_rank = init_distributed()
+    is_main = rank == 0
+    log = print if is_main else (lambda *a, **k: None)
+
     cfg = json.loads(Path(args.config).read_text())
     mcfg = ModelConfig.from_dict(cfg["model"])
     tcfg = dict(cfg["train"])
@@ -159,28 +186,35 @@ def main() -> None:
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "config.json").write_text(json.dumps(cfg, indent=2))
+    if is_main:
+        (out_dir / "config.json").write_text(json.dumps(cfg, indent=2))
 
     device = verify_tpu_device(pick_device(args.device))
+    if local_rank is not None and torch.cuda.is_available():
+        device = torch.device(f"cuda:{local_rank}")
     autocast_factory, scaler = make_autocast(device, args.dtype)
-    print(f"[train] device={device} dtype={args.dtype} "
-          f"gpu_capability={torch.cuda.get_device_capability(device) if device.type == 'cuda' else 'n/a'} "
-          f"cuda_bf16={torch.cuda.is_bf16_supported() if device.type == 'cuda' else 'n/a'}")
+    log(f"[train] device={device} dtype={args.dtype} "
+        f"gpu_capability={torch.cuda.get_device_capability(device) if device.type == 'cuda' else 'n/a'} "
+        f"cuda_bf16={torch.cuda.is_bf16_supported() if device.type == 'cuda' else 'n/a'}")
 
     tokenizer = None
     from .tokenizer import BPETokenizer
     tok_path = tcfg.get("tokenizer", "data/tokenizer.json")
     if Path(tok_path).exists():
         tokenizer = BPETokenizer.load(tok_path)
-        print(f"[train] tokenizer {tokenizer}")
+        log(f"[train] tokenizer {tokenizer}")
 
-    train_ds = TokenDataset(tcfg["data"], tcfg["seq_len"])
+    full_train = TokenDataset(tcfg["data"], tcfg["seq_len"])
+    shard_start, shard_end = (shard_range(full_train.n_tokens, rank, world_size)
+                              if world_size > 1 else (0, full_train.n_tokens))
+    train_ds = TokenDataset(tcfg["data"], tcfg["seq_len"], start=shard_start, end=shard_end)
     val_ds = TokenDataset(tcfg["val_data"], tcfg["seq_len"])
-    print(f"[train] train tokens={train_ds.n_tokens/1e6:.1f}M val tokens={val_ds.n_tokens/1e6:.2f}M")
+    log(f"[train] train tokens={train_ds.n_tokens/1e6:.1f}M "
+        f"(rank {rank} shard [{shard_start}:{shard_end}]) val tokens={val_ds.n_tokens/1e6:.2f}M")
 
     model = Electron(mcfg).to(device)
-    print(f"[train] parameters: {model.num_parameters()/1e6:.2f}M "
-          f"(non-embedding {model.num_parameters(non_embedding=True)/1e6:.2f}M)")
+    log(f"[train] parameters: {model.num_parameters()/1e6:.2f}M "
+        f"(non-embedding {model.num_parameters(non_embedding=True)/1e6:.2f}M)")
 
     decay, no_decay = [], []
     for name, p in model.named_parameters():
@@ -197,16 +231,22 @@ def main() -> None:
     tokens_seen = 0
     best_val = float("inf")
     if args.resume and (out_dir / "latest.pt").exists():
-        ckpt = load_checkpoint(out_dir / "latest.pt", model, optimizer, device)
+        ckpt = load_checkpoint(out_dir / "latest.pt", model, optimizer, device, log=log)
         step = ckpt["step"]
         tokens_seen = ckpt["tokens_seen"]
         best_val = ckpt.get("best_val", float("inf"))
-        print(f"[train] resumed at step {step:,} ({tokens_seen/1e6:.1f}M tokens)")
+        log(f"[train] resumed at step {step:,} ({tokens_seen/1e6:.1f}M tokens)")
+
+    if world_size > 1:
+        model = torch.nn.parallel.DistributedDataParallel(
+            model, device_ids=[local_rank] if device.type == "cuda" else None)
+        log(f"[train] DDP world_size={world_size} rank={rank} local_rank={local_rank} "
+            f"backend={dist.get_backend()}")
 
     seq_len = tcfg["seq_len"]
     batch_size = tcfg["batch_size"]
     grad_accum = tcfg.get("grad_accum", 1)
-    tokens_per_step = batch_size * grad_accum * seq_len
+    tokens_per_step = batch_size * grad_accum * seq_len * world_size
     warmup = tcfg.get("warmup_steps", 200)
     min_ratio = tcfg.get("min_lr_ratio", 0.1)
     eval_interval = tcfg.get("eval_interval", 500)
@@ -215,7 +255,7 @@ def main() -> None:
     sample_interval = tcfg.get("sample_interval", 1000)
 
     metrics_path = out_dir / "metrics.csv"
-    if not metrics_path.exists():
+    if is_main and not metrics_path.exists():
         with open(metrics_path, "w", newline="") as f:
             csv.writer(f).writerow(["step", "tokens", "loss", "val_loss", "bpb", "lr", "tok_per_s"])
 
@@ -228,8 +268,8 @@ def main() -> None:
     t_log = time.time()
     model.train()
 
-    print(f"[train] steps {step:,} -> {max_steps:,}, {tokens_per_step:,} tokens/step, "
-          f"target ~{max_steps*tokens_per_step/1e9:.2f}B tokens")
+    log(f"[train] steps {step:,} -> {max_steps:,}, {tokens_per_step:,} tokens/step, "
+        f"target ~{max_steps*tokens_per_step/1e9:.2f}B tokens")
 
     while step < max_steps:
         lr = get_lr(step, warmup, max_steps, tcfg["lr"], min_ratio)
@@ -238,18 +278,22 @@ def main() -> None:
 
         optimizer.zero_grad(set_to_none=True)
         loss_accum = 0.0
-        for _ in range(grad_accum):
+        for micro in range(grad_accum):
             x, y = train_ds.get_batch(batch_size, device)
-            if autocast_factory is not None:
-                with autocast_factory():
+            # Accumulate locally, then sync once on the last micro-batch.
+            sync_ctx = (model.no_sync() if world_size > 1 and micro < grad_accum - 1
+                        else contextlib.nullcontext())
+            with sync_ctx:
+                if autocast_factory is not None:
+                    with autocast_factory():
+                        _, loss, _ = model(x, y)
+                else:
                     _, loss, _ = model(x, y)
-            else:
-                _, loss, _ = model(x, y)
-            loss = loss / grad_accum
-            if scaler is not None:
-                scaler.scale(loss).backward()
-            else:
-                loss.backward()
+                loss = loss / grad_accum
+                if scaler is not None:
+                    scaler.scale(loss).backward()
+                else:
+                    loss.backward()
             if device.type == "xla":
                 # Execute per micro-batch: otherwise XLA fuses all accum steps into
                 # one graph and activation memory grows with grad_accum.
@@ -270,7 +314,7 @@ def main() -> None:
         tokens_seen += tokens_per_step
         tokens_since_log += tokens_per_step
 
-        if step % log_interval == 0:
+        if step % log_interval == 0 and is_main:
             now = time.time()
             tok_s = tokens_since_log / max(now - t_log, 1e-9)
             elapsed = now - t_start
@@ -282,8 +326,9 @@ def main() -> None:
             tokens_since_log = 0
             t_log = now
 
-        if step % eval_interval == 0:
-            val_loss = evaluate(model, val_ds, batch_size, device, args.eval_batches)
+        if step % eval_interval == 0 and is_main:
+            raw_model = model.module if world_size > 1 else model
+            val_loss = evaluate(raw_model, val_ds, batch_size, device, args.eval_batches)
             ppl = math.exp(min(val_loss, 20))
             bpb = bits_per_byte(val_loss, val_ds.n_tokens, val_bytes)
             print(f"  [eval] step {step} val_loss {val_loss:.4f} ppl {ppl:.2f} bpb {bpb:.4f}")
@@ -296,30 +341,42 @@ def main() -> None:
                 save_checkpoint(out_dir / "best.pt", model, optimizer, step, tokens_seen, best_val, cfg)
                 print(f"  [eval] new best checkpoint ({best_val:.4f})")
 
-        if tokenizer is not None and step % sample_interval == 0:
-            texts = sample(model, tokenizer, PROMPTS[:2], device, max_new_tokens=tcfg.get("sample_tokens", 100))
+        if tokenizer is not None and step % sample_interval == 0 and is_main:
+            raw_model = model.module if world_size > 1 else model
+            texts = sample(raw_model, tokenizer, PROMPTS[:2], device, max_new_tokens=tcfg.get("sample_tokens", 100))
             with open(samples_path, "a") as f:
                 f.write(f"\n===== step {step} | val_loss {best_val:.4f} =====\n")
                 for t in texts:
                     f.write(t.strip() + "\n---\n")
             print(f"  [sample] wrote {len(texts)} samples -> {samples_path}")
 
-        if step % ckpt_interval == 0:
+        if step % ckpt_interval == 0 and is_main:
             save_checkpoint(out_dir / "latest.pt", model, optimizer, step, tokens_seen, best_val, cfg)
             print(f"  [ckpt] saved latest.pt at step {step}")
 
+        # All ranks must agree on stopping, or the survivors hang in the next all-reduce.
+        stop = torch.tensor([0], device=device)
         if args.max_hours and (time.time() - t_start) / 3600 >= args.max_hours:
-            print(f"[train] time limit reached at step {step}; saving and stopping")
+            stop[0] = 1
+        if world_size > 1:
+            dist.all_reduce(stop, op=dist.ReduceOp.MAX)
+        if stop.item():
+            log(f"[train] time limit reached at step {step}; saving and stopping")
             break
 
-    save_checkpoint(out_dir / "latest.pt", model, optimizer, step, tokens_seen, best_val, cfg)
-    save_checkpoint(out_dir / "final.pt", model, optimizer, step, tokens_seen, best_val, cfg)
-    if tokenizer is not None:
-        texts = sample(model, tokenizer, PROMPTS, device, max_new_tokens=tcfg.get("sample_tokens", 120))
-        with open(out_dir / "final_samples.txt", "w") as f:
-            for t in texts:
-                f.write(t.strip() + "\n---\n")
-    print(f"[train] done at step {step:,} ({tokens_seen/1e6:.1f}M tokens), best val {best_val:.4f}")
+    if is_main:
+        save_checkpoint(out_dir / "latest.pt", model, optimizer, step, tokens_seen, best_val, cfg)
+        save_checkpoint(out_dir / "final.pt", model, optimizer, step, tokens_seen, best_val, cfg)
+        if tokenizer is not None:
+            raw_model = model.module if world_size > 1 else model
+            texts = sample(raw_model, tokenizer, PROMPTS, device, max_new_tokens=tcfg.get("sample_tokens", 120))
+            with open(out_dir / "final_samples.txt", "w") as f:
+                for t in texts:
+                    f.write(t.strip() + "\n---\n")
+        print(f"[train] done at step {step:,} ({tokens_seen/1e6:.1f}M tokens), best val {best_val:.4f}")
+    if world_size > 1:
+        dist.barrier()
+        dist.destroy_process_group()
 
 
 if __name__ == "__main__":
