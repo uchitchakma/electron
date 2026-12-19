@@ -49,3 +49,15 @@ def test_masked_dataset_rejects_length_mismatch(tmp_path):
     (tmp_path / "mask.bin").write_bytes(np.zeros(49, dtype=np.uint8).tobytes())
     with pytest.raises(ValueError):
         MaskedTokenDataset(tmp_path / "ids.bin", tmp_path / "mask.bin", seq_len=8)
+
+
+def test_chat_serving_prompt_matches_sft_training():
+    """The chat template the server builds must equal the SFT training prompt ids."""
+    tok = BPETokenizer()
+    text = "What is a loop in Python?"
+    ids, _ = build_sft.format_example(tok, text, "", "ignored response")
+    assistant = tok.special_ids["<|assistant|>"]
+    train_prompt = ids[:ids.index(assistant) + 1]
+
+    served = f"<|user|>{text}<|end|><|assistant|>"
+    assert tok.encode(served) == train_prompt
