@@ -147,3 +147,11 @@ def test_verify_sources_passes_healthy_mix():
     shares = {"a": 0.5, "b": 0.5}
     stats = {"a": {"tokens": 480_000}, "b": {"tokens": 520_000}}
     assert bc.verify_sources(stats, shares, target_tokens=1_000_000) == []
+
+
+def test_general_code_mix_preset_has_code_and_math():
+    shares = {k: s for k, _, s in bc.GENERAL_CODE_MIX}
+    assert abs(sum(shares.values()) - 1.0) < 1e-9
+    assert any('codeparrot' in k for k in shares)
+    assert any('fineweb' in k for k in shares)
+    assert any('math' in k for k in shares)

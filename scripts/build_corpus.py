@@ -44,7 +44,18 @@ CODE_MATH_MIX: list[tuple[str, str | None, float]] = [
     ("HuggingFaceTB/smollm-corpus", "cosmopedia-v2", 0.05),
 ]
 
-MIXES = {"base": MIX, "code-math": CODE_MATH_MIX}
+# General + code for the 300M rung. Code stays a minority after the 100M branch
+# showed a 50% tail dose did not help; this spreads a moderate share over the run.
+GENERAL_CODE_MIX: list[tuple[str, str | None, float]] = [
+    ("HuggingFaceTB/smollm-corpus", "fineweb-edu-dedup", 0.55),
+    ("HuggingFaceTB/smollm-corpus", "cosmopedia-v2", 0.10),
+    ("roneneldan/TinyStories", None, 0.05),
+    ("codeparrot/codeparrot-clean", None, 0.20),
+    ("open-web-math/open-web-math", None, 0.05),
+    ("HuggingFaceTB/finemath", "finemath-4plus", 0.05),
+]
+
+MIXES = {"base": MIX, "code-math": CODE_MATH_MIX, "general-code": GENERAL_CODE_MIX}
 
 TEXT_FIELDS = ("text", "content", "story", "code")
 
