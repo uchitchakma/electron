@@ -85,3 +85,22 @@ def test_sft_kernel(tmp_path, monkeypatch):
     assert "'--reset-step'" in code
     assert "'max_steps': 123" in code
     assert "stop_ids={end}" in code
+
+
+def test_300m_kernel(tmp_path, monkeypatch):
+    monkeypatch.setattr(bk, "KAGGLE", tmp_path)
+    out = bk.build_300m_kernel(username="chakmauchit", smoke_steps=50, max_hours=7.5)
+
+    meta = json.loads((out / "kernel-metadata.json").read_text())
+    assert meta["id"] == "chakmauchit/electron-train-300m"
+    assert meta["enable_gpu"] is True
+    assert meta["dataset_sources"] == ["chakmauchit/electron-corpus-300m"]
+
+    nb = json.loads((out / "train_300m.ipynb").read_text())
+    code = "\n".join("".join(c.get("source", [])) for c in nb["cells"])
+    assert "'--nproc_per_node=2'" in code
+    assert "'--max-steps', '50'" in code
+    assert "'--max-hours', '7.5'" in code
+    assert "configs/electron-300m.json" in code
+    assert "no code data" in code
+    assert "'--resume'" in code

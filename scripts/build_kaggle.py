@@ -1157,6 +1157,137 @@ print('output files:', sorted(str(x) for x in Path('runs/electron-sft-chat').glo
     return out
 
 
+def build_300m_kernel(username: str | None = None,
+                      corpus_dataset: str | None = None,
+                      branch_name: str = "electron-train-300m",
+                      smoke_steps: int = 50,
+                      max_hours: float = 7.5) -> Path:
+    """300M rung: 50-step VRAM/throughput smoke, then a resumable multi-session run.
+
+    Uses the verified 3B-token `general-code` corpus and 2xT4 DDP (65,536
+    tokens/step). Stop at `max_hours`, then relaunch with `--resume` for the next
+    session: the whole run is 45,776 steps (~3B tokens).
+    """
+    username = username or USERNAME
+    corpus_dataset = corpus_dataset or f"{username}/electron-corpus-300m"
+    out = KAGGLE / f"train_300m_{username}"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    cells = [
+        _md(f"# Electron-300M (`{username}`)\n\n"
+            "Smoke first (50 steps: VRAM and throughput), then the multi-session run on "
+            "the verified 3B-token general+code corpus with 2xT4 DDP."),
+        _code("""
+import os, sys, subprocess
+from pathlib import Path
+
+os.chdir('/kaggle/working')
+if not Path('electron').exists():
+    subprocess.run(['git', 'clone', '--depth', '1',
+                    'https://github.com/uchitchakma/electron', 'electron'], check=True)
+PROJ = '/kaggle/working/electron'
+print('PROJ =', PROJ)
+
+import torch
+print('torch', torch.__version__, 'cuda', torch.cuda.is_available(), 'gpus', torch.cuda.device_count())
+for i in range(torch.cuda.device_count()):
+    p = torch.cuda.get_device_properties(i)
+    print(f'GPU {i}: {p.name}, {p.total_memory/1e9:.1f} GB')
+"""),
+        _md("## Data (verified 3B-token corpus)"),
+        _code("""
+import glob, json
+from pathlib import Path
+
+tok = glob.glob('/kaggle/input/**/tokenizer.json', recursive=True)[0]
+train = glob.glob('/kaggle/input/**/train.bin', recursive=True)[0]
+val = glob.glob('/kaggle/input/**/val.bin', recursive=True)[0]
+stats = glob.glob('/kaggle/input/**/stats.json', recursive=True)[0]
+st = json.loads(Path(stats).read_text())
+print('train', train, Path(train).stat().st_size/1e9, 'GB')
+print('val', val)
+print('train tokens', st['train_tokens'], 'val tokens', st['val_tokens'], 'val_bytes', st['val_bytes'])
+for k, v in st['sources'].items():
+    print(f"  {k:55s} {v['tokens']/1e6:9.1f}M  {100*v['tokens']/st['train_tokens']:5.1f}%")
+assert any('codeparrot' in k and v['tokens'] > 0 for k, v in st['sources'].items()), 'no code data'
+
+cfg = json.loads(Path(f'{PROJ}/configs/electron-300m.json').read_text())
+cfg['train'].update({'data': train, 'val_data': val, 'tokenizer': tok, 'val_bytes': int(st['val_bytes'])})
+Path('config_300m.json').write_text(json.dumps(cfg, indent=2))
+print(json.dumps(cfg['train'], indent=2))
+"""),
+        _md(f"## Smoke: {smoke_steps} steps\nConfirms the 300M fits a T4 and measures tok/s before committing a session."),
+        _code(f"""
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1',
+           PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True')
+smoke = [sys.executable, '-m', 'torch.distributed.run', '--standalone', '--nproc_per_node=2',
+         '--module', 'electron.train', '--config', 'config_300m.json',
+         '--out', 'runs/electron-300m-smoke', '--max-steps', '{smoke_steps}', '--max-hours', '0.2']
+print('SMOKE', ' '.join(smoke), flush=True)
+r = subprocess.run(smoke, env=env)
+print('smoke exit code:', r.returncode)
+assert r.returncode == 0, 'smoke failed: fix VRAM/config before the long run'
+"""),
+        _md("## Multi-session run\nStops at the time limit and checkpoints every 500 steps. If a checkpoint dataset is mounted it resumes from it, so progress survives across sessions."),
+        _code(f"""
+import glob, shutil
+from pathlib import Path
+
+Path('runs/electron-300m').mkdir(parents=True, exist_ok=True)
+resume_args = []
+seeded = glob.glob('/kaggle/input/**/latest.pt', recursive=True)
+if seeded:
+    shutil.copy(seeded[0], 'runs/electron-300m/latest.pt')
+    resume_args = ['--resume']
+    print('resuming from', seeded[0])
+else:
+    print('no checkpoint mounted: starting from step 0')
+
+cmd = [sys.executable, '-m', 'torch.distributed.run', '--standalone', '--nproc_per_node=2',
+       '--module', 'electron.train', '--config', 'config_300m.json',
+       '--out', 'runs/electron-300m', '--max-hours', '{max_hours}'] + resume_args
+print('RUN', ' '.join(cmd), flush=True)
+r = subprocess.run(cmd, env=env)
+print('training exit code:', r.returncode)
+"""),
+        _md("## Metrics"),
+        _code("""
+from pathlib import Path
+for run in ('runs/electron-300m-smoke', 'runs/electron-300m'):
+    p = Path(run) / 'metrics.csv'
+    print('=====', run, '=====')
+    print(p.read_text()[-3000:] if p.exists() else '(no metrics)')
+"""),
+    ]
+
+    nb = {
+        "cells": cells,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python", "version": "3.11"},
+        },
+        "nbformat": 4, "nbformat_minor": 5,
+    }
+    (out / "train_300m.ipynb").write_text(json.dumps(nb, indent=1))
+    (out / "kernel-metadata.json").write_text(json.dumps({
+        "id": f"{username}/{branch_name}",
+        "title": "Electron Train 300M",
+        "code_file": "train_300m.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_internet": True,
+        "dataset_sources": [corpus_dataset],
+        "competition_sources": [],
+        "kernel_sources": [],
+    }, indent=2))
+    print(f"[kaggle] 300M kernel ready: {out} ({username}/{branch_name})")
+    return out
+
+
 if __name__ == "__main__":
     build_dataset()
     build_kernel()
