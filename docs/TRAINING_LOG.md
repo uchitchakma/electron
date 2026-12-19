@@ -123,6 +123,32 @@ Target: a **sub-2B local agentic coding model**.
 The build now prints per-source shares and fails if any configured source is empty
 or below half its expected share, so the silent python-edu zero cannot recur.
 
+## SFT chat baseline (2026-12-19)
+
+First instruction-tuning pass, to validate the chat pipeline before scaling.
+
+| | |
+|---|---|
+| Base | DDP checkpoint step 26,091 (1.71B tokens, val 2.8865) |
+| Data | `databricks/dolly-15k`; 2,753 train / 200 held-out examples after filtering; 0.52M train tokens (0.24M assistant) |
+| Template | `<\|user\|> instruction [context] <\|end\|><\|assistant\|> response <\|end\|>`, loss on assistant tokens + closing `<\|end\|>` only |
+| Settings | seq 512, batch 8 × accum 4, lr 1e-4 cosine (warmup 50, min 10%), 600 steps, 1× T4, 12.1 min, 9.8M tokens |
+| Result | best SFT val **3.0064 @ step 100**; val rises after (3.09 @ 600) → it learns the format fast, then overfits the small set |
+| Kernel | `chakmauchit/electron-sft-chat` (complete) |
+
+Samples from `best.pt` (100M, so shallow but on-format):
+
+> **Q: What is a variable in Python?**
+> A variable is a collection of variables. It can be used to create a single method or a combination of them...
+
+> **Q: Write a short poem about the sea.**
+> You love the beach and the sea. You enjoy the time you have...
+
+> **Q: Hi! How are you?**
+> I'm so glad to meet you. I'm so excited to meet you and your family...
+
+Verdict: the pipeline (template, assistant-only loss, `<|end|>` stop, chat UI) works end to end. Quality is capped by the 100M model and a single small SFT set; the next SFT pass should use a larger, cleaner instruction mix at the 300M rung and early-stop on SFT val.
+
 ## Where the records live
 
 | Record | Location |
