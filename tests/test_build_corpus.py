@@ -150,8 +150,8 @@ def test_verify_sources_passes_healthy_mix():
 
 
 def test_general_code_mix_preset_has_code_and_math():
-    shares = {k: s for k, _, s in bc.GENERAL_CODE_MIX}
-    assert abs(sum(shares.values()) - 1.0) < 1e-9
-    assert any('codeparrot' in k for k in shares)
-    assert any('fineweb' in k for k in shares)
-    assert any('math' in k for k in shares)
+    assert abs(sum(s for _, _, s in bc.GENERAL_CODE_MIX) - 1.0) < 1e-9
+    keys = [f"{d}:{c}" if c else d for d, c, _ in bc.GENERAL_CODE_MIX]
+    assert any('codeparrot' in k for k in keys)
+    assert any('fineweb' in k for k in keys)
+    assert any('math' in k for k in keys)
