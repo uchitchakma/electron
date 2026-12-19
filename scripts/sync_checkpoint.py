@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 
@@ -41,6 +42,35 @@ def find_latest(run_dir: str | Path) -> Path:
 
 def _kaggle(*args: str) -> None:
     subprocess.run([sys.executable, "-m", "kaggle", *args], check=True)
+
+
+def parse_dataset_files_listing(text: str, filename: str = "latest.pt") -> int | None:
+    """Size of `filename` from `kaggle datasets files` table output."""
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == filename:
+            try:
+                return int(parts[1])
+            except ValueError:
+                return None
+    return None
+
+
+def wait_for_remote_size(dataset: str, expected: int, attempts: int = 20,
+                        delay: float = 30.0) -> int:
+    """Wait until the dataset reports `expected` bytes (versions settle asynchronously)."""
+    size = None
+    for i in range(attempts):
+        out = subprocess.run([sys.executable, "-m", "kaggle", "datasets", "files", dataset],
+                             capture_output=True, text=True, check=True).stdout
+        size = parse_dataset_files_listing(out)
+        if size == expected:
+            print(f"[sync] verified {dataset}/latest.pt = {expected} bytes")
+            return size
+        if i < attempts - 1:
+            time.sleep(delay)
+    raise SystemExit(f"[sync] upload verification failed for {dataset}: "
+                     f"remote {size} != local {expected} bytes")
 
 
 def download(kernel: str, dest: str | Path) -> Path:
@@ -74,6 +104,8 @@ def upload(ckpt: str | Path, dataset: str, message: str = "new training checkpoi
         except subprocess.CalledProcessError:
             # First upload for this account: the dataset does not exist yet.
             _kaggle("datasets", "create", "-p", str(d), "--dir-mode", "zip")
+    # A truncated upload still exits 0, so verify the published size.
+    wait_for_remote_size(dataset, ckpt.stat().st_size)
 
 
 def main() -> None:
