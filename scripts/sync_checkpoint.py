@@ -61,8 +61,12 @@ def wait_for_remote_size(dataset: str, expected: int, attempts: int = 20,
     """Wait until the dataset reports `expected` bytes (versions settle asynchronously)."""
     size = None
     for i in range(attempts):
-        out = subprocess.run([sys.executable, "-m", "kaggle", "datasets", "files", dataset],
-                             capture_output=True, text=True, check=True).stdout
+        try:
+            out = subprocess.run([sys.executable, "-m", "kaggle", "datasets", "files", dataset],
+                                 capture_output=True, text=True, check=True).stdout
+        except subprocess.CalledProcessError:
+            # A version still finalizing answers 403; keep waiting.
+            out = ""
         size = parse_dataset_files_listing(out)
         if size == expected:
             print(f"[sync] verified {dataset}/latest.pt = {expected} bytes")
