@@ -1014,14 +1014,18 @@ print('output files:', sorted(str(x) for x in Path('runs/electron-100m-ddp').glo
 
 def build_sft_kernel(username: str | None = None,
                      corpus_dataset: str | None = None,
-                     ckpt_dataset: str | None = None,
+                     ckpt_kernel: str | None = "chakmauchit/electron-ddp-train",
                      branch_name: str = "electron-sft-chat",
                      max_steps: int = 600,
                      max_hours: float = 2.0) -> Path:
-    """SFT chat baseline: dolly-15k with assistant-only loss, from the current base checkpoint."""
+    """SFT chat baseline: dolly-15k with assistant-only loss, from the current base checkpoint.
+
+    The base checkpoint is mounted from a completed training kernel's output
+    (kernel_sources) rather than a dataset version, which was unreliable.
+    """
     username = username or USERNAME
     corpus_dataset = corpus_dataset or f"{username}/electron-corpus"
-    ckpt_dataset = ckpt_dataset or f"{username}/electron-ckpt"
+    ckpt_kernel = ckpt_kernel or "chakmauchit/electron-ddp-train"
     out = KAGGLE / f"sft_{username}"
     if out.exists():
         shutil.rmtree(out)
@@ -1101,7 +1105,8 @@ print('training exit code:', r.returncode)
 """),
         _md("## Chat samples from the SFT checkpoint"),
         _code("""
-import torch
+import sys, torch
+sys.path.insert(0, PROJ)
 from electron.generate import load_model
 from electron.tokenizer import BPETokenizer
 model, ck = load_model('runs/electron-sft-chat/best.pt', torch.device('cuda'))
@@ -1144,9 +1149,9 @@ print('output files:', sorted(str(x) for x in Path('runs/electron-sft-chat').glo
         "is_private": True,
         "enable_gpu": True,
         "enable_internet": True,
-        "dataset_sources": [corpus_dataset, ckpt_dataset],
+        "dataset_sources": [corpus_dataset],
         "competition_sources": [],
-        "kernel_sources": [],
+        "kernel_sources": [ckpt_kernel],
     }, indent=2))
     print(f"[kaggle] SFT kernel ready: {out} ({username}/{branch_name})")
     return out

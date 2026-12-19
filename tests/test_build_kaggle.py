@@ -76,7 +76,7 @@ def test_sft_kernel(tmp_path, monkeypatch):
     assert meta["id"] == "chakmauchit/electron-sft-chat"
     assert meta["enable_gpu"] is True
     assert "chakmauchit/electron-corpus" in meta["dataset_sources"]
-    assert "chakmauchit/electron-ckpt" in meta["dataset_sources"]
+    assert meta["kernel_sources"] == ["chakmauchit/electron-ddp-train"]
 
     nb = json.loads((out / "sft_chat.ipynb").read_text())
     code = "\n".join("".join(c.get("source", [])) for c in nb["cells"])
