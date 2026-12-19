@@ -242,6 +242,25 @@ def build_corpus(out_dir: str | Path, tokenizer: BPETokenizer, target_tokens: in
     return summary
 
 
+def verify_sources(stats: dict[str, dict], shares: dict[str, float], target_tokens: int,
+                   min_ratio: float = 0.5) -> list[str]:
+    """Problems with a finished build: a configured source that is empty or starved.
+
+    Catches silent failures like a dataset whose stream yields no text (the
+    python-edu case), which otherwise just shifts the whole mix unnoticed.
+    """
+    problems: list[str] = []
+    for key, share in shares.items():
+        got = int(stats.get(key, {}).get("tokens", 0))
+        expected = target_tokens * share
+        if got == 0:
+            problems.append(f"{key}: 0 tokens (configured share {share:.0%})")
+        elif got < expected * min_ratio:
+            problems.append(f"{key}: {got/1e6:.1f}M tokens, far below "
+                            f"{expected/1e6:.1f}M expected for share {share:.0%}")
+    return problems
+
+
 def collect_sample(mix: list[tuple[str, str | None, float]], max_chars: int, log=print) -> str:
     """Gather a tokenizer-training sample with the same source mix."""
     shares = {source_key(d, c): s for d, c, s in mix}
@@ -311,15 +330,33 @@ def main() -> None:
     if rate < 1e6:
         print("[corpus] WARNING: slow encode; consider --vocab-size 16384")
 
-    build_corpus(out, tok, args.target_tokens, args.val_tokens, mix=mix,
-                 min_doc_tokens=args.min_doc_tokens, max_doc_tokens=args.max_doc_tokens)
+    summary = build_corpus(out, tok, args.target_tokens, args.val_tokens, mix=mix,
+                           min_doc_tokens=args.min_doc_tokens, max_doc_tokens=args.max_doc_tokens)
+    shares = {source_key(d, c): s for d, c, s in mix}
+    total = max(summary["train_tokens"], 1)
+    print("[corpus] source shares:")
+    for key, share in shares.items():
+        got = summary["sources"].get(key, {})
+        print(f"  {key:58s} {got.get('tokens', 0)/1e6:9.1f}M  "
+              f"{100*got.get('tokens', 0)/total:5.1f}%  docs={got.get('documents', 0)}")
+    problems = verify_sources(summary["sources"], shares, args.target_tokens)
+    if problems:
+        print("[corpus] VERIFY FAILED:")
+        for p in problems:
+            print("  " + p)
+        raise SystemExit(1)
+    print("[corpus] verification passed")
 
 
 if __name__ == "__main__":
-    main()
+    code = 0
+    try:
+        main()
+    except SystemExit as e:
+        code = int(e.code or 0)
     # Hugging Face streaming leaves a non-daemon thread (and a multiprocessing
     # semaphore) alive, so the interpreter hangs forever at shutdown after all
     # files are written. Everything is flushed and closed by now: exit hard.
     sys.stdout.flush()
     sys.stderr.flush()
-    os._exit(0)
+    os._exit(code)

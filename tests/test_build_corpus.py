@@ -127,3 +127,23 @@ def test_cli_reuses_tokenizer_with_code_math_mix(tmp_path, monkeypatch):
     tokens = {k: v["tokens"] for k, v in stats["sources"].items()}
     assert tokens["codeparrot/codeparrot-clean"] > 0
     assert any("math" in k and n > 0 for k, n in tokens.items())
+
+
+def test_verify_sources_flags_empty_and_underfed():
+    shares = {"a/good": 0.5, "b/empty": 0.25, "c/starved": 0.25}
+    stats = {
+        "a/good": {"tokens": 500_000, "documents": 10},
+        "b/empty": {"tokens": 0, "documents": 0},
+        "c/starved": {"tokens": 10_000, "documents": 1},
+    }
+    problems = bc.verify_sources(stats, shares, target_tokens=1_000_000)
+    text = "\n".join(problems)
+    assert "b/empty" in text and "0 tokens" in text
+    assert "c/starved" in text and "far below" in text
+    assert "a/good" not in text
+
+
+def test_verify_sources_passes_healthy_mix():
+    shares = {"a": 0.5, "b": 0.5}
+    stats = {"a": {"tokens": 480_000}, "b": {"tokens": 520_000}}
+    assert bc.verify_sources(stats, shares, target_tokens=1_000_000) == []
