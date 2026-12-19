@@ -95,6 +95,14 @@ Throughput ~13.5k tokens/s. A T4 OOM at micro-batch 16 was fixed with batch 8 ×
 - Kaggle kernels: `uchitchakma/electron-train-100m`
 - GitHub: code, configs, design and plan
 
+## Project direction (set 2026-12-19)
+
+Target: a **sub-2B local agentic coding model**.
+
+- Focus order: **agentic coding first**, general reasoning later.
+- **Long context** is part of the target: agent loops need files, diffs and tool output in view; plan is short-context pretraining plus a long-context anneal, with the harness handling memory/retrieval.
+- The ladder stays dense and hardware-agnostic: any accelerator can join a run as a worker (DDP inside a session, DiLoCo across sessions).
+
 ## Where the records live
 
 | Record | Location |
