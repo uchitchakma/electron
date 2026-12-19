@@ -107,6 +107,22 @@ Target: a **sub-2B local agentic coding model**.
 - **Long context** is part of the target: agent loops need files, diffs and tool output in view; plan is short-context pretraining plus a long-context anneal, with the harness handling memory/retrieval.
 - The ladder stays dense and hardware-agnostic: any accelerator can join a run as a worker (DDP inside a session, DiLoCo across sessions).
 
+## data300m corpus (built 2026-12-19)
+
+3,000M train + 20M val tokens in 44 min with the base 32k tokenizer, mix `general-code`:
+
+| Source | Tokens | Share | Documents |
+|---|---|---|---|
+| fineweb-edu-dedup | 1,661.0M | 55.4% | 1,593,211 |
+| cosmopedia-v2 | 302.0M | 10.1% | 407,613 |
+| TinyStories | 151.0M | 5.0% | 684,809 |
+| codeparrot-clean | 604.0M | 20.1% | 184,724 |
+| open-web-math | 151.0M | 5.0% | 70,692 |
+| finemath-4plus | 151.0M | 5.0% | 97,342 |
+
+The build now prints per-source shares and fails if any configured source is empty
+or below half its expected share, so the silent python-edu zero cannot recur.
+
 ## Where the records live
 
 | Record | Location |
