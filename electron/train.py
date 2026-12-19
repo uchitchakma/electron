@@ -21,7 +21,7 @@ import torch.distributed as dist
 
 from .backends import autocast as backend_autocast
 from .backends import mark_step, optimizer_step, pick_device as backend_pick_device, verify_tpu_device
-from .data import TokenDataset, shard_range
+from .data import MaskedTokenDataset, TokenDataset, shard_range
 from .model import ModelConfig, Electron
 
 PROMPTS = [
@@ -169,6 +169,8 @@ def main() -> None:
     ap.add_argument("--grad-accum", type=int, default=None)
     ap.add_argument("--lr", type=float, default=None)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--reset-step", action="store_true",
+                    help="keep the checkpoint weights but restart step/tokens/best (fine-tuning)")
     ap.add_argument("--eval-batches", type=int, default=20)
     args = ap.parse_args()
 
@@ -207,8 +209,13 @@ def main() -> None:
     full_train = TokenDataset(tcfg["data"], tcfg["seq_len"])
     shard_start, shard_end = (shard_range(full_train.n_tokens, rank, world_size)
                               if world_size > 1 else (0, full_train.n_tokens))
-    train_ds = TokenDataset(tcfg["data"], tcfg["seq_len"], start=shard_start, end=shard_end)
-    val_ds = TokenDataset(tcfg["val_data"], tcfg["seq_len"])
+    if tcfg.get("mask_data"):
+        train_ds = MaskedTokenDataset(tcfg["data"], tcfg["mask_data"], tcfg["seq_len"],
+                                      start=shard_start, end=shard_end)
+        val_ds = MaskedTokenDataset(tcfg["val_data"], tcfg["val_mask_data"], tcfg["seq_len"])
+    else:
+        train_ds = TokenDataset(tcfg["data"], tcfg["seq_len"], start=shard_start, end=shard_end)
+        val_ds = TokenDataset(tcfg["val_data"], tcfg["seq_len"])
     log(f"[train] train tokens={train_ds.n_tokens/1e6:.1f}M "
         f"(rank {rank} shard [{shard_start}:{shard_end}]) val tokens={val_ds.n_tokens/1e6:.2f}M")
 
@@ -236,6 +243,9 @@ def main() -> None:
         tokens_seen = ckpt["tokens_seen"]
         best_val = ckpt.get("best_val", float("inf"))
         log(f"[train] resumed at step {step:,} ({tokens_seen/1e6:.1f}M tokens)")
+        if args.reset_step:
+            step, tokens_seen, best_val = 0, 0, float("inf")
+            log("[train] reset step counter for fine-tuning (weights kept)")
 
     if world_size > 1:
         model = torch.nn.parallel.DistributedDataParallel(

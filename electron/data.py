@@ -154,6 +154,49 @@ class TokenDataset:
         return torch.from_numpy(x).to(device), torch.from_numpy(y).to(device)
 
 
+class MaskedTokenDataset:
+    """Windows over packed SFT ids with an assistant-only target mask.
+
+    `mask` is 1 where the *target* token belongs to the assistant, so targets
+    outside assistant spans become -100, which Electron.forward's
+    cross_entropy already ignores.
+    """
+
+    def __init__(self, path: str | Path, mask_path: str | Path, seq_len: int,
+                 start: int = 0, end: int | None = None):
+        self.data = np.memmap(str(path), dtype=np.uint16, mode="r")
+        self.mask = np.memmap(str(mask_path), dtype=np.uint8, mode="r")
+        if len(self.data) != len(self.mask):
+            raise ValueError(
+                f"ids and mask differ in length: {len(self.data)} vs {len(self.mask)}")
+        self.seq_len = seq_len
+        self.start = max(0, int(start))
+        self.end = len(self.data) if end is None else min(int(end), len(self.data))
+        self.n_tokens = self.end - self.start
+        if self.n_tokens < seq_len + 2:
+            raise ValueError(f"shard [{self.start}:{self.end}] has only {self.n_tokens} tokens")
+
+    def get_batch(self, batch_size: int, device, generator=None):
+        import torch
+
+        max_start = self.n_tokens - self.seq_len - 1
+        for _ in range(10):
+            starts = torch.randint(0, max_start, (batch_size,), generator=generator).tolist()
+            xs, ys = [], []
+            for s in starts:
+                base = self.start + s
+                x = self.data[base:base + self.seq_len].astype(np.int64)
+                y = self.data[base + 1:base + 1 + self.seq_len].astype(np.int64)
+                m = self.mask[base + 1:base + 1 + self.seq_len]
+                y[m == 0] = -100
+                xs.append(x)
+                ys.append(y)
+            if (np.stack(ys) > -100).any():
+                break
+        return (torch.from_numpy(np.stack(xs)).to(device),
+                torch.from_numpy(np.stack(ys)).to(device))
+
+
 def shard_range(total_tokens: int, shard_index: int, num_shards: int) -> tuple[int, int]:
     """Even [start, end) token range for one worker (last shard takes the remainder)."""
     if num_shards < 1 or not (0 <= shard_index < num_shards):

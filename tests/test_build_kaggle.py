@@ -66,3 +66,22 @@ def test_ddp_train_kernel(tmp_path, monkeypatch):
     assert "'--resume'" in code
     assert "'grad_accum': 4" in code
     assert "'max_steps': 15269" in code
+
+
+def test_sft_kernel(tmp_path, monkeypatch):
+    monkeypatch.setattr(bk, "KAGGLE", tmp_path)
+    out = bk.build_sft_kernel(username="chakmauchit", max_steps=123)
+
+    meta = json.loads((out / "kernel-metadata.json").read_text())
+    assert meta["id"] == "chakmauchit/electron-sft-chat"
+    assert meta["enable_gpu"] is True
+    assert "chakmauchit/electron-corpus" in meta["dataset_sources"]
+    assert "chakmauchit/electron-ckpt" in meta["dataset_sources"]
+
+    nb = json.loads((out / "sft_chat.ipynb").read_text())
+    code = "\n".join("".join(c.get("source", [])) for c in nb["cells"])
+    assert "build_sft.py" in code
+    assert "'mask_data': 'data_sft/train_mask.bin'" in code
+    assert "'--reset-step'" in code
+    assert "'max_steps': 123" in code
+    assert "stop_ids={end}" in code

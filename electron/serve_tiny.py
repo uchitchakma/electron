@@ -212,6 +212,7 @@ async function generate() {
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
     outEl.innerHTML = '<span class="prompt">' + esc(d.prompt) + '</span>' + esc(d.completion);
+    if (d.chat) { promptEl.value = d.prompt + d.completion + '<|end|><|user|>'; }
     $('outmeta').textContent = d.new_tokens + ' tokens · ' + d.seconds.toFixed(2) + 's · ' + d.tok_per_s.toFixed(1) + ' tok/s';
     $('status').textContent = '';
   } catch (e) {
@@ -253,6 +254,7 @@ class State:
     tok = None
     meta: dict = {}
     lock = threading.Lock()
+    chat: bool = False
 
 
 def make_handler(state: State):
@@ -297,6 +299,8 @@ def make_handler(state: State):
                 return
 
             prompt = str(req.get("prompt", "Once upon a time,"))
+            if state.chat and "<|assistant|>" not in prompt:
+                prompt = f"<|user|>{prompt}<|end|><|assistant|>"
             try:
                 want = int(req.get("max_new_tokens", 200))
                 temperature = float(req.get("temperature", 0.8))
@@ -329,11 +333,14 @@ def make_handler(state: State):
                     out = state.model.generate(
                         ids, max_new_tokens=want, temperature=temperature,
                         top_k=top_k, top_p=max(0.01, min(1.0, top_p)),
+                        stop_ids=({state.tok.special_ids["<|end|>"]} if state.chat else None),
                     )
                     secs = time.time() - t0
                     full = out[0].tolist()
                     new_ids = full[len(ids_list):]
                     completion = state.tok.decode(new_ids)
+                    if state.chat and completion.endswith("<|end|>"):
+                        completion = completion[: -len("<|end|>")]
                     shown_prompt = state.tok.decode(ids_list)
                 except Exception as e:
                     self._json(500, {"error": f"{type(e).__name__}: {e}"})
@@ -342,6 +349,7 @@ def make_handler(state: State):
             self._json(200, {
                 "prompt": shown_prompt,
                 "completion": completion,
+                "chat": state.chat,
                 "new_tokens": len(new_ids),
                 "seconds": secs,
                 "tok_per_s": len(new_ids) / secs if secs > 0 else 0.0,
@@ -358,6 +366,8 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=7860)
     ap.add_argument("--device", default="cpu", help="cpu (default, plenty for 25M) or mps/cuda")
+    ap.add_argument("--chat", action="store_true",
+                    help="wrap prompts in <|user|>...<|end|><|assistant|> and stop at <|end|>")
     args = ap.parse_args()
 
     device = torch.device(args.device)
@@ -374,6 +384,7 @@ def main() -> None:
     cfg = ckpt["config"]["model"]
     state = State()
     state.model, state.tok, state.device = model, tok, device
+    state.chat = args.chat
     state.meta = {
         "name": "Electron-25M",
         "params": params,
@@ -383,6 +394,7 @@ def main() -> None:
         "vocab": cfg.get("vocab_size"),
         "max_seq_len": int(cfg.get("max_seq_len", 512)),
         "device": str(device),
+        "chat": args.chat,
         "ckpt": args.ckpt,
     }
     print(f"[serve_tiny] loaded {params/1e6:.2f}M params, step {state.meta['step']:,}, "

@@ -1012,6 +1012,146 @@ print('output files:', sorted(str(x) for x in Path('runs/electron-100m-ddp').glo
     return out
 
 
+def build_sft_kernel(username: str | None = None,
+                     corpus_dataset: str | None = None,
+                     ckpt_dataset: str | None = None,
+                     branch_name: str = "electron-sft-chat",
+                     max_steps: int = 600,
+                     max_hours: float = 2.0) -> Path:
+    """SFT chat baseline: dolly-15k with assistant-only loss, from the current base checkpoint."""
+    username = username or USERNAME
+    corpus_dataset = corpus_dataset or f"{username}/electron-corpus"
+    ckpt_dataset = ckpt_dataset or f"{username}/electron-ckpt"
+    out = KAGGLE / f"sft_{username}"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    cells = [
+        _md(f"# Electron-100M SFT chat baseline (`{username}`)\n\n"
+            "Fine-tunes the current base checkpoint on dolly-15k with assistant-only loss "
+            "(the template uses the tokenizer's existing `<|user|>` / `<|assistant|>` / `<|end|>` tokens)."),
+        _code("""
+import os, sys, subprocess
+from pathlib import Path
+
+os.chdir('/kaggle/working')
+if not Path('electron').exists():
+    subprocess.run(['git', 'clone', '--depth', '1',
+                    'https://github.com/uchitchakma/electron', 'electron'], check=True)
+PROJ = '/kaggle/working/electron'
+print('PROJ =', PROJ)
+
+import torch
+print('torch', torch.__version__, 'cuda', torch.cuda.is_available())
+"""),
+        _md("## Dependencies"),
+        _code("""
+subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-U',
+                'datasets', 'huggingface_hub'], check=False)
+import datasets
+print('datasets', datasets.__version__)
+"""),
+        _md("## Build the SFT data (dolly-15k, assistant-only mask)"),
+        _code("""
+import glob, shutil
+from pathlib import Path
+
+tok = glob.glob('/kaggle/input/**/tokenizer.json', recursive=True)[0]
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1')
+r = subprocess.run([sys.executable, f'{PROJ}/scripts/build_sft.py',
+                    '--out', 'data_sft', '--tokenizer', tok,
+                    '--val-examples', '300'], env=env)
+print('sft data exit code:', r.returncode)
+assert r.returncode == 0
+print(Path('data_sft/stats.json').read_text())
+"""),
+        _md("## Seed the checkpoint and config"),
+        _code(f"""
+import json
+from pathlib import Path
+import torch
+
+ckpt = glob.glob('/kaggle/input/**/latest.pt', recursive=True)[0]
+Path('runs/electron-sft-chat').mkdir(parents=True, exist_ok=True)
+shutil.copy(ckpt, 'runs/electron-sft-chat/latest.pt')
+print('seeded from', ckpt)
+
+cfg = json.loads(Path(f'{{PROJ}}/configs/electron-100m.json').read_text())
+cfg['train'].update({{
+    'data': 'data_sft/train.bin', 'mask_data': 'data_sft/train_mask.bin',
+    'val_data': 'data_sft/val.bin', 'val_mask_data': 'data_sft/val_mask.bin',
+    'tokenizer': 'data_sft/tokenizer.json',
+    'seq_len': 512, 'batch_size': 8, 'grad_accum': 4,
+    'lr': 1e-4, 'min_lr_ratio': 0.1, 'warmup_steps': 50,
+    'max_steps': {max_steps}, 'eval_interval': 100, 'ckpt_interval': 100,
+    'log_interval': 20, 'sample_interval': 100000,
+}})
+Path('config_sft.json').write_text(json.dumps(cfg, indent=2))
+print(json.dumps(cfg['train'], indent=2))
+"""),
+        _md("## Train"),
+        _code(f"""
+env = dict(os.environ, PYTHONPATH=PROJ, PYTHONUNBUFFERED='1',
+           PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True')
+r = subprocess.run([sys.executable, '-m', 'electron.train',
+                    '--config', 'config_sft.json', '--out', 'runs/electron-sft-chat',
+                    '--resume', '--reset-step', '--max-hours', '{max_hours}'], env=env)
+print('training exit code:', r.returncode)
+"""),
+        _md("## Chat samples from the SFT checkpoint"),
+        _code("""
+import torch
+from electron.generate import load_model
+from electron.tokenizer import BPETokenizer
+model, ck = load_model('runs/electron-sft-chat/best.pt', torch.device('cuda'))
+tok = BPETokenizer.load('data_sft/tokenizer.json')
+end = tok.special_ids['<|end|>']
+for q in ['What is a variable in Python?', 'Write a short poem about the sea.', 'Hi! How are you?']:
+    prompt = f'<|user|>{q}<|end|><|assistant|>'
+    ids = torch.tensor([tok.encode(prompt)], dtype=torch.long, device='cuda')
+    out = model.generate(ids, max_new_tokens=120, temperature=0.8, top_k=50, top_p=0.95, stop_ids={end})
+    reply = tok.decode(out[0].tolist()[len(ids[0]):]).replace('<|end|>', '')
+    print('Q:', q)
+    print(reply.strip())
+    print('---')
+"""),
+        _md("## Metrics"),
+        _code("""
+from pathlib import Path
+p = Path('runs/electron-sft-chat/metrics.csv')
+if p.exists():
+    print(p.read_text()[-3000:])
+print('output files:', sorted(str(x) for x in Path('runs/electron-sft-chat').glob('*')))
+"""),
+    ]
+
+    nb = {
+        "cells": cells,
+        "metadata": {
+            "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+            "language_info": {"name": "python", "version": "3.11"},
+        },
+        "nbformat": 4, "nbformat_minor": 5,
+    }
+    (out / "sft_chat.ipynb").write_text(json.dumps(nb, indent=1))
+    (out / "kernel-metadata.json").write_text(json.dumps({
+        "id": f"{username}/{branch_name}",
+        "title": "Electron SFT Chat",
+        "code_file": "sft_chat.ipynb",
+        "language": "python",
+        "kernel_type": "notebook",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_internet": True,
+        "dataset_sources": [corpus_dataset, ckpt_dataset],
+        "competition_sources": [],
+        "kernel_sources": [],
+    }, indent=2))
+    print(f"[kaggle] SFT kernel ready: {out} ({username}/{branch_name})")
+    return out
+
+
 if __name__ == "__main__":
     build_dataset()
     build_kernel()
