@@ -104,3 +104,12 @@ def test_300m_kernel(tmp_path, monkeypatch):
     assert "configs/electron-300m.json" in code
     assert "no code data" in code
     assert "'--resume'" in code
+
+
+def test_300m_kernel_mounts_checkpoint_dataset_when_given(tmp_path, monkeypatch):
+    monkeypatch.setattr(bk, "KAGGLE", tmp_path)
+    out = bk.build_300m_kernel(username="chakmauchit",
+                               ckpt_dataset="chakmauchit/electron-ckpt-300m")
+    meta = json.loads((out / "kernel-metadata.json").read_text())
+    assert meta["dataset_sources"] == ["chakmauchit/electron-corpus-300m",
+                                       "chakmauchit/electron-ckpt-300m"]

@@ -1159,6 +1159,7 @@ print('output files:', sorted(str(x) for x in Path('runs/electron-sft-chat').glo
 
 def build_300m_kernel(username: str | None = None,
                       corpus_dataset: str | None = None,
+                      ckpt_dataset: str | None = None,
                       branch_name: str = "electron-train-300m",
                       smoke_steps: int = 50,
                       max_hours: float = 7.5) -> Path:
@@ -1280,7 +1281,7 @@ for run in ('runs/electron-300m-smoke', 'runs/electron-300m'):
         "is_private": True,
         "enable_gpu": True,
         "enable_internet": True,
-        "dataset_sources": [corpus_dataset],
+        "dataset_sources": ([corpus_dataset] + ([ckpt_dataset] if ckpt_dataset else [])),
         "competition_sources": [],
         "kernel_sources": [],
     }, indent=2))

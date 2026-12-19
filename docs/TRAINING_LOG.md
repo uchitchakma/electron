@@ -149,6 +149,24 @@ Samples from `best.pt` (100M, so shallow but on-format):
 
 Verdict: the pipeline (template, assistant-only loss, `<|end|>` stop, chat UI) works end to end. Quality is capped by the 100M model and a single small SFT set; the next SFT pass should use a larger, cleaner instruction mix at the 300M rung and early-stop on SFT val.
 
+## Run 3 - Electron-300M (in progress)
+
+| | |
+|---|---|
+| Model | `configs/electron-300m.json`: **304.14M params** (270.58M non-embedding), 24 layers, 1024 width, 16 heads, 4 KV heads, 2048 max context |
+| Data | `data300m`: 3B tokens, `general-code` mix, base 32k tokenizer |
+| Hardware | 2x T4 DDP, batch 4 x accum 8 per GPU = 65,536 tokens/step |
+| Schedule | 45,776 steps (3B tokens), AdamW, warmup 2,000, lr 3e-4, cosine to 10% |
+| Kernel | `chakmauchit/electron-train-300m` |
+
+### Sessions
+
+| Session | Steps | Tokens | Result | Stop reason |
+|---|---|---|---|---|
+| 1 | 0 -> 3,732 | 244.6M | best val **3.4298** (bpb **1.1935**) @ step 3,000 | `--max-hours 7.5` |
+
+Smoke: 50 steps at ~7-9k tok/s after halving the micro-batch (batch 8 OOMed on a 14.6 GB T4).
+
 ## Where the records live
 
 | Record | Location |
