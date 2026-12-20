@@ -1162,7 +1162,8 @@ def build_300m_kernel(username: str | None = None,
                       ckpt_dataset: str | None = None,
                       branch_name: str = "electron-train-300m",
                       smoke_steps: int = 50,
-                      max_hours: float = 7.5) -> Path:
+                      max_hours: float = 7.5,
+                      compile_model: bool = False) -> Path:
     """300M rung: 50-step VRAM/throughput smoke, then a resumable multi-session run.
 
     Uses the verified 3B-token `general-code` corpus and 2xT4 DDP (65,536
@@ -1249,6 +1250,8 @@ else:
 cmd = [sys.executable, '-m', 'torch.distributed.run', '--standalone', '--nproc_per_node=2',
        '--module', 'electron.train', '--config', 'config_300m.json',
        '--out', 'runs/electron-300m', '--max-hours', '{max_hours}'] + resume_args
+if {compile_model!r}:
+    cmd.append('--compile')
 print('RUN', ' '.join(cmd), flush=True)
 r = subprocess.run(cmd, env=env)
 print('training exit code:', r.returncode)

@@ -113,3 +113,11 @@ def test_300m_kernel_mounts_checkpoint_dataset_when_given(tmp_path, monkeypatch)
     meta = json.loads((out / "kernel-metadata.json").read_text())
     assert meta["dataset_sources"] == ["chakmauchit/electron-corpus-300m",
                                        "chakmauchit/electron-ckpt-300m"]
+
+
+def test_300m_kernel_compile_flag(tmp_path, monkeypatch):
+    monkeypatch.setattr(bk, "KAGGLE", tmp_path)
+    out = bk.build_300m_kernel(username="chakmauchit", compile_model=True)
+    nb = json.loads((out / "train_300m.ipynb").read_text())
+    code = "\n".join("".join(c.get("source", [])) for c in nb["cells"])
+    assert "cmd.append('--compile')" in code
