@@ -233,7 +233,8 @@ def main() -> None:
         [{"params": decay, "weight_decay": tcfg.get("weight_decay", 0.1)},
          {"params": no_decay, "weight_decay": 0.0}],
         lr=tcfg["lr"], betas=(0.9, 0.95), eps=1e-8,
-        fused=device.type == "cuda",
+        # fused doesn't accept the GradScaler's grad_scale/found_inf (fp16 path).
+        fused=device.type == "cuda" and scaler is None,
     )
 
     step = 0
