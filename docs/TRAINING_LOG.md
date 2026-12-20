@@ -167,7 +167,9 @@ Verdict: the pipeline (template, assistant-only loss, `<|end|>` stop, chat UI) w
 | 1 | 0 -> 3,732 | 244.6M | best val **3.4298** (bpb **1.1935**) @ step 3,000 | `--max-hours 7.5` |
 | 2 | 3,732 -> 7,630 | 500.0M | best val **3.0571** (bpb **1.0638**) @ step 7,000 | `--max-hours 7.5` |
 | 3 | 7,630 -> 11,364 | 744.8M | best val **2.9140** (bpb **1.0140**) @ step 11,000 | `--max-hours 7.5` |
-| 4 (Account 3) | 11,364 -> | resuming | `--compile` enabled | running |
+| 4 (Account 3) | 11,364 -> 14,775 | 968.3M | best val **2.8432** (bpb **0.9894**) @ step 14,000 | `--max-hours 7.5` |
+
+Two Account 3 launches crashed at startup before this one (fused AdamW + GradScaler); fixed in `faf409e`. They trained zero steps and wrote no checkpoint.
 
 Smoke: 50 steps at ~7-9k tok/s after halving the micro-batch (batch 8 OOMed on a 14.6 GB T4).
 
