@@ -164,6 +164,7 @@ Verdict: the pipeline (template, assistant-only loss, `<|end|>` stop, chat UI) w
 | Session | Steps | Tokens | Result | Stop reason |
 |---|---|---|---|---|
 | 1 | 0 -> 3,732 | 244.6M | best val **3.4298** (bpb **1.1935**) @ step 3,000 | `--max-hours 7.5` |
+| 2 | 3,732 -> 7,630 | 500.0M | best val **3.0571** (bpb **1.0638**) @ step 7,000 | `--max-hours 7.5` |
 
 Smoke: 50 steps at ~7-9k tok/s after halving the micro-batch (batch 8 OOMed on a 14.6 GB T4).
 
