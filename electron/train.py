@@ -171,6 +171,7 @@ def main() -> None:
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--reset-step", action="store_true",
                     help="keep the checkpoint weights but restart step/tokens/best (fine-tuning)")
+    ap.add_argument("--compile", action="store_true", help="torch.compile the model")
     ap.add_argument("--eval-batches", type=int, default=20)
     args = ap.parse_args()
 
@@ -253,6 +254,9 @@ def main() -> None:
             model, device_ids=[local_rank] if device.type == "cuda" else None)
         log(f"[train] DDP world_size={world_size} rank={rank} local_rank={local_rank} "
             f"backend={dist.get_backend()}")
+    if args.compile:
+        model = torch.compile(model)
+        log("[train] torch.compile enabled")
 
     seq_len = tcfg["seq_len"]
     batch_size = tcfg["batch_size"]
