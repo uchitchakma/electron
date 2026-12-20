@@ -232,6 +232,7 @@ def main() -> None:
         [{"params": decay, "weight_decay": tcfg.get("weight_decay", 0.1)},
          {"params": no_decay, "weight_decay": 0.0}],
         lr=tcfg["lr"], betas=(0.9, 0.95), eps=1e-8,
+        fused=device.type == "cuda",
     )
 
     step = 0
@@ -384,6 +385,8 @@ def main() -> None:
                 for t in texts:
                     f.write(t.strip() + "\n---\n")
         print(f"[train] done at step {step:,} ({tokens_seen/1e6:.1f}M tokens), best val {best_val:.4f}")
+    if device.type == "cuda":
+        print(f"[train] peak GPU memory {torch.cuda.max_memory_allocated(device)/1e9:.2f} GB")
     if world_size > 1:
         dist.barrier()
         dist.destroy_process_group()
