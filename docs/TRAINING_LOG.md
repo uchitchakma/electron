@@ -87,7 +87,7 @@ The warmup fix turned divergence into a neutral step.
 
 - Smoke test on `deepikalobo/electron-ddp-smoke` (100M config, synthetic tokens): 1 GPU **17,418.9 tok/s** vs 2-GPU DDP **33,130.5 tok/s** = **1.90×**; replicas bit-identical (`sync_max_diff` 0.0); 9.18 GB peak per GPU at batch 8 × accum 4.
 - Real training on `chakmauchit/electron-ddp-train` (2× T4, 100M model, same corpus): stabilized at **~27k tok/s = 1.77×** the single-T4 rate. The gap from 1.90× is the per-step fixed cost (full AdamW update on each rank, real data loading) that the synthetic smoke test did not have.
-- `--compile` measured **1.44×** single-process on an L4 (15,258 vs 10,614 tok/s) once Python headers were installed, but it **crashed at startup under DDP** on Kaggle (both ranks, exit 1, no useful child traceback). Compile was only ever verified single-process: test it under DDP before enabling it in a long run.
+- `--compile` measured **1.44×** single-process on an L4 (15,258 vs 10,614 tok/s) once Python headers were installed. It is **not yet verified under DDP**: the DDP startup crash that first looked like compile was traced to fused AdamW + GradScaler (`Expected grad_scale and found_inf to be None`), now fixed by using fused only when no scaler is active (the fp16 T4 path).
 - DDP support added to `electron/train.py`: per-rank data sharding, rank-0 logging/eval/checkpoints, `no_sync` gradient accumulation, and an agreed time-limit stop so ranks never hang. Covered by a 2-rank gloo end-to-end test (`tests/test_train_ddp.py`).
 - Overnight continuation kernel `chakmauchit/electron-ddp-train` resumes the 1B checkpoint on the base corpus for another ~1B tokens at the same global batch (65,536 tokens/step), warm-restarted at lr 1.2e-4 decaying to 25%.
 
