@@ -168,6 +168,21 @@ Verdict: the pipeline (template, assistant-only loss, `<|end|>` stop, chat UI) w
 
 Smoke: 50 steps at ~7-9k tok/s after halving the micro-batch (batch 8 OOMed on a 14.6 GB T4).
 
+### GCP L4 continuation (2026-12-20)
+
+Moved the run off Kaggle's 7.5h sessions onto one continuous GCP VM (`electron-l4`, us-east4-c, project `graphic-tangent-518220-q5`).
+
+| | |
+|---|---|
+| Hardware | 1x NVIDIA L4 (23 GB), native bf16, torch 2.9.1+cu129 |
+| Throughput | **~10.5k tok/s** (2xT4 was ~9.5k), peak **20.2 GB** VRAM at batch 8 x accum 8 |
+| Settings | seq 1024, batch 8 x accum 8 = 65,536 tokens/step, bf16, fused AdamW |
+| Resume | session-2 checkpoint (step 7,630, 500M tokens) |
+| ETA | ~66h for the remaining ~2.5B tokens (~$45 of L4 on-demand at ~$0.7/h) |
+| Backups | checkpoint pulled to the Mac every 6h (VM storage scope is read-only), last 3 kept |
+
+Batch 16 OOMed on the L4; batch 8 fits with `expandable_segments`. The Kaggle session 3 was left running as an independent backup.
+
 ## Where the records live
 
 | Record | Location |
