@@ -1163,7 +1163,8 @@ def build_300m_kernel(username: str | None = None,
                       branch_name: str = "electron-train-300m",
                       smoke_steps: int = 50,
                       max_hours: float = 7.5,
-                      compile_model: bool = False) -> Path:
+                      compile_model: bool = False,
+                      expected_step: int | None = None) -> Path:
     """300M rung: 50-step VRAM/throughput smoke, then a resumable multi-session run.
 
     Uses the verified 3B-token `general-code` corpus and 2xT4 DDP (65,536
@@ -1244,6 +1245,11 @@ if seeded:
     shutil.copy(seeded[0], 'runs/electron-300m/latest.pt')
     resume_args = ['--resume']
     print('resuming from', seeded[0])
+    if {expected_step!r} is not None:
+        ck = torch.load('runs/electron-300m/latest.pt', map_location='cpu', weights_only=False)
+        assert ck['step'] == {expected_step!r}, (
+            f"stale checkpoint mounted: step {{ck['step']}} != expected {{expected_step!r}}")
+        print('checkpoint step verified:', ck['step'])
 else:
     print('no checkpoint mounted: starting from step 0')
 

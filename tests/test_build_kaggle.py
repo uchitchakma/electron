@@ -121,3 +121,12 @@ def test_300m_kernel_compile_flag(tmp_path, monkeypatch):
     nb = json.loads((out / "train_300m.ipynb").read_text())
     code = "\n".join("".join(c.get("source", [])) for c in nb["cells"])
     assert "cmd.append('--compile')" in code
+
+
+def test_300m_kernel_asserts_expected_step(tmp_path, monkeypatch):
+    monkeypatch.setattr(bk, "KAGGLE", tmp_path)
+    out = bk.build_300m_kernel(username="deepikalobo", expected_step=15232)
+    nb = json.loads((out / "train_300m.ipynb").read_text())
+    code = "\n".join("".join(c.get("source", [])) for c in nb["cells"])
+    assert "stale checkpoint mounted" in code
+    assert "== 15232" in code
