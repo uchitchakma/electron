@@ -130,3 +130,4 @@ def test_300m_kernel_asserts_expected_step(tmp_path, monkeypatch):
     code = "\n".join("".join(c.get("source", [])) for c in nb["cells"])
     assert "stale checkpoint mounted" in code
     assert "== 15232" in code
+    assert "expected 15232" in code

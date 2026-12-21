@@ -1248,7 +1248,7 @@ if seeded:
     if {expected_step!r} is not None:
         ck = torch.load('runs/electron-300m/latest.pt', map_location='cpu', weights_only=False)
         assert ck['step'] == {expected_step!r}, (
-            f"stale checkpoint mounted: step {{ck['step']}} != expected {{expected_step!r}}")
+            f"stale checkpoint mounted: step {{ck['step']}} != expected {expected_step!r}")
         print('checkpoint step verified:', ck['step'])
 else:
     print('no checkpoint mounted: starting from step 0')
