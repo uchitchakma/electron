@@ -168,6 +168,8 @@ Verdict: the pipeline (template, assistant-only loss, `<|end|>` stop, chat UI) w
 | 2 | 3,732 -> 7,630 | 500.0M | best val **3.0571** (bpb **1.0638**) @ step 7,000 | `--max-hours 7.5` |
 | 3 | 7,630 -> 11,364 | 744.8M | best val **2.9140** (bpb **1.0140**) @ step 11,000 | `--max-hours 7.5` |
 | 4 (Account 3) | 11,364 -> 14,775 | 968.3M | best val **2.8432** (bpb **0.9894**) @ step 14,000 | `--max-hours 7.5` |
+| 5 (Account 3) | 11,364 -> 15,232 (stale resume) | 998.2M | best val **2.8254** (bpb **0.9832**) @ step 15,000 | `--max-hours 7.5` |
+| 6 (Account 3) | 15,232 -> 17,508 | 1,147.4M | best val **2.7956** (bpb **0.9728**) @ step 17,000 | `--max-hours 7.5` |
 
 Two Account 3 launches crashed at startup before this one (fused AdamW + GradScaler); fixed in `faf409e`. They trained zero steps and wrote no checkpoint.
 
