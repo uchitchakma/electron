@@ -170,12 +170,19 @@ Verdict: the pipeline (template, assistant-only loss, `<|end|>` stop, chat UI) w
 | 4 (Account 3) | 11,364 -> 14,775 | 968.3M | best val **2.8432** (bpb **0.9894**) @ step 14,000 | `--max-hours 7.5` |
 | 5 (Account 3) | 11,364 -> 15,232 (stale resume) | 998.2M | best val **2.8254** (bpb **0.9832**) @ step 15,000 | `--max-hours 7.5` |
 | 6 (Account 3) | 15,232 -> 17,508 | 1,147.4M | best val **2.7956** (bpb **0.9728**) @ step 17,000 | `--max-hours 7.5` |
+| 7 (Account 3) | 17,508 -> 21,169 | 1,387.3M | best val **2.7304** (bpb **0.9501**) @ step 21,000 | `--max-hours 7.5` (quota exhausted) |
+| 8 (Account 1) | 21,169 -> 23,408 | 1,534.1M | best val **2.7029** (bpb **0.9405**) @ step 23,000 | `--max-hours 7.5` |
+| 9 (Account 1) | 23,408 -> 26,832 | 1,758.5M | best val **2.6656** (bpb **0.9275**) @ step 26,000 | `--max-hours 7.5` |
+| 10 (Account 1) | 26,832 -> 30,694 | 2,011.6M | best val **2.6204** (bpb **0.9118**) @ step 30,000 | `--max-hours 7.5` |
+| 11 (Account 1) | 30,694 -> 34,036 | 2,230.6M | best val **2.5871** (bpb **0.9002**) @ step 34,000 | quota exhausted |
+| 12 (Account 2) | 34,036 -> 37,581 | 2,462.9M | best val **2.5582** (bpb **0.8902**) @ step 37,000 | quota exhausted |
+| 13 (GCP L4 `electron-l4-2`) | 37,581 -> 45,776 | 3,000.0M target | running, ~10.3k tok/s, ETA ~14h | VM self-shutdown on completion, then delete VM+disk |
 
 Two Account 3 launches crashed at startup before this one (fused AdamW + GradScaler); fixed in `faf409e`. They trained zero steps and wrote no checkpoint.
 
 Smoke: 50 steps at ~7-9k tok/s after halving the micro-batch (batch 8 OOMed on a 14.6 GB T4).
 
-### GCP L4 continuation (2026-12-20)
+### GCP L4 continuation (2026-12-20, resumed 2026-12-24)
 
 Moved the run off Kaggle's 7.5h sessions onto one continuous GCP VM (`electron-l4`, us-east4-c, project `graphic-tangent-518220-q5`).
 
@@ -189,6 +196,8 @@ Moved the run off Kaggle's 7.5h sessions onto one continuous GCP VM (`electron-l
 | Backups | checkpoint pulled to the Mac every 6h (VM storage scope is read-only), last 3 kept |
 
 Batch 16 OOMed on the L4; batch 8 fits with `expandable_segments`. The Kaggle session 3 was left running as an independent backup.
+
+The first L4 VM was deleted by the user on 2026-12-20 (only ~10% faster than free 2xT4 DDP). On 2026-12-24, with all Kaggle quotas exhausted, a fresh L4 VM (`electron-l4-2`, us-central1-a; us-east4-c was stocked out) resumed from step 37,581 (2.463B tokens, val 2.5582) to finish the last 537M tokens (~14h, ~$10). A wrapper on the VM backs the checkpoint up hourly to Kaggle and shuts the VM down itself on completion; a Mac-side watcher then pulls and verifies the final checkpoint and deletes the VM and its disk so no idle billing remains.
 
 ## Where the records live
 
