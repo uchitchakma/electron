@@ -184,7 +184,26 @@ Verdict: the pipeline (template, assistant-only loss, `<|end|>` stop, chat UI) w
 - **Validation curve (`metrics.csv`, steps 38k–45k):** `2.5685` (38k) → `2.5724` (39k) → `2.5705` (40k) → `2.5703` (41k) → `2.5682` (42k) → `2.5656` (43k) → `2.5635` (44k) → **`2.5625`** (45k) *(note: `bpb` logged `nan` on resume because `val_bytes` wasn't passed to the resume dir; best overall remains **`2.5582` / bpb `0.8902`** @ step 37,000)*
 - **12-task code benchmark (`eval_code_300m_final.json`, raw base model before SFT):** **0/12 passed**, **0/12 syntax-valid** (`5.8 min` on L4) — same as the 100M base before instruction tuning
 - **Local artifacts:** `runs/electron-300m-final/{config.json,eval_code_300m_final.json,final_samples.txt,metrics.csv,samples.txt,train_gcp_resume2.log}`
-- **Next:** Run a larger multi-turn **SFT chat + identity + coding pass** on the 300M base (resuming from `uchitchakma/electron-ckpt-300m-gcp-final`) once Kaggle quotas reset (`2026-12-26 05:30 IST`).
+- **Next:** Completed — see **300M SFT chat + code pass** below.
+
+## 300M SFT chat + identity + code pass (2026-12-25)
+
+| | |
+|---|---|
+| Base | `uchitchakma/electron-ckpt-300m-gcp-final` (`latest.pt`, step `45,776`, `2,731.4M` tokens) |
+| Data (`data_sft_300m`) | `30,182` train (`12.09M` tokens, `9.79M` assistant) + `600` val (`0.25M` tokens): `smoltalk/everyday-conversations` (`2,260`), `smoltalk/smol-magpie-ultra` (`15,740`), `iamtarun/python_code_instructions_18k_alpaca` (`14,000`), `identity` (`224` Electron AI examples) |
+| Hardware | GCP `electron-sft-300m` (`1× NVIDIA L4`, `bf16`, fused AdamW, ~`10.4k tok/s`, peak `21.2 GB` VRAM) |
+| Settings | `configs/electron-300m-sft.json`: seq `1024`, batch `8 × accum 4 = 32,768` tok/step, lr `5e-5` cosine, warmup `100`, early-stopped after step `1,050` |
+| Val curve | `1.4529` (150) → `1.3854` (300) → `1.3589` (450) → `1.3488` (600) → **`1.3413` (`ppl 3.82`, 750 ← `best.pt`)** → `1.3438` (900) → `1.3462` (1050) |
+| 12-task code benchmark | **`0/12` passed**, **`10/12` syntax-valid (`83.3%`)** — up from **`0/12` (`0%`)** on raw base (`5.5 min` on L4) |
+| Backup | Kaggle **`uchitchakma/electron-sft-300m`** (`best.pt` `3,649,873,445` bytes + tokenizer, eval, chat tests, metrics, logs); `electron-sft-300m` VM & disk deleted (**₹0/hr**) |
+| Local artifacts | `runs/electron-300m-sft-results/{chat_test_300m_sft.txt,eval_code_300m_sft.json,metrics.csv,config.json,samples.txt,sft_300m.log}` |
+
+Sample responses from `best.pt` (step `750`):
+- `hi` → *"Hello! How can I help you today?"*
+- `what is your name?` → *"My name is Electron AI."*
+- Multi-turn `hi` → *"Hello! How can I help you today?"* → `what is your name and who made you?` → *"I'm Electron AI! I was created by Uchit Chakma at UCDREAMS."*
+- `write a python function to check if a number is prime` → clean, working `is_prime(num)` function.
 
 Two Account 3 launches crashed at startup before this one (fused AdamW + GradScaler); fixed in `faf409e`. They trained zero steps and wrote no checkpoint.
 
