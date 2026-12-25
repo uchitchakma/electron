@@ -319,6 +319,61 @@ def load_multilang_code(max_feedback: int, max_tokenbender: int, max_evol: int) 
     return out
 
 
+def load_ultrachat(max_examples: int) -> list[list[tuple[str, str]]]:
+    if max_examples <= 0:
+        return []
+    from datasets import load_dataset
+
+    out: list[list[tuple[str, str]]] = []
+    try:
+        ds = load_dataset("HuggingFaceH4/ultrachat_200k", split="train_sft", streaming=True)
+        kept = 0
+        for ex in ds:
+            turns = extract_messages_turns(ex.get("messages") or [], check_persona=True)
+            if not turns or sum(len(u) + len(a) for u, a in turns) > 3600:
+                continue
+            out.append(turns)
+            kept += 1
+            if kept >= max_examples:
+                break
+        print(f"[sft-v4] ultrachat_200k: kept {kept}", flush=True)
+    except Exception as e:
+        print(f"[sft-v4] WARN ultrachat_200k failed: {e}", flush=True)
+    return out
+
+
+def load_slimorca(max_examples: int) -> list[list[tuple[str, str]]]:
+    if max_examples <= 0:
+        return []
+    from datasets import load_dataset
+
+    out: list[list[tuple[str, str]]] = []
+    try:
+        ds = load_dataset("Open-Orca/SlimOrca", split="train", streaming=True)
+        kept = 0
+        for ex in ds:
+            conv = ex.get("conversations") or []
+            mapped = []
+            for m in conv:
+                frm = (m.get("from") or "").lower()
+                val = (m.get("value") or "").strip()
+                if frm == "human":
+                    mapped.append({"role": "user", "content": val})
+                elif frm == "gpt":
+                    mapped.append({"role": "assistant", "content": val})
+            turns = extract_messages_turns(mapped, check_persona=True)
+            if not turns or sum(len(u) + len(a) for u, a in turns) > 3400:
+                continue
+            out.append(turns)
+            kept += 1
+            if kept >= max_examples:
+                break
+        print(f"[sft-v4] Open-Orca/SlimOrca: kept {kept}", flush=True)
+    except Exception as e:
+        print(f"[sft-v4] WARN SlimOrca failed: {e}", flush=True)
+    return out
+
+
 def load_math(max_math: int) -> list[list[tuple[str, str]]]:
     if max_math <= 0:
         return []
@@ -347,13 +402,15 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="data_sft_300m_v4")
     ap.add_argument("--tokenizer", required=True)
-    ap.add_argument("--max-magpie", type=int, default=24000)
+    ap.add_argument("--max-magpie", type=int, default=26000)
     ap.add_argument("--max-oss", type=int, default=10000)
+    ap.add_argument("--max-ultrachat", type=int, default=20000)
+    ap.add_argument("--max-slimorca", type=int, default=15000)
     ap.add_argument("--max-feedback", type=int, default=35000)
     ap.add_argument("--max-tokenbender", type=int, default=25000)
     ap.add_argument("--max-evol", type=int, default=20000)
     ap.add_argument("--max-math", type=int, default=14000)
-    ap.add_argument("--curated-repeats", type=int, default=30)
+    ap.add_argument("--curated-repeats", type=int, default=35)
     ap.add_argument("--val-examples", type=int, default=1200)
     ap.add_argument("--max-tokens-per-ex", type=int, default=960)
     ap.add_argument("--seed", type=int, default=404)
@@ -366,9 +423,11 @@ def main() -> None:
     tokenizer.save(out / "tokenizer.json")
 
     if args.dry_run:
-        chat_convs, code_convs, math_convs = [], [], []
+        chat_convs, ultra_convs, orca_convs, code_convs, math_convs = [], [], [], [], []
     else:
         chat_convs = load_smoltalk(args.max_magpie, args.max_oss)
+        ultra_convs = load_ultrachat(args.max_ultrachat)
+        orca_convs = load_slimorca(args.max_slimorca)
         code_convs = load_multilang_code(args.max_feedback, args.max_tokenbender, args.max_evol)
         math_convs = load_math(args.max_math)
 
@@ -377,7 +436,13 @@ def main() -> None:
     ]
 
     encoded: list[tuple[str, list[int], list[int]]] = []
-    for src, convs in (("smoltalk", chat_convs), ("code", code_convs), ("math", math_convs)):
+    for src, convs in (
+        ("smoltalk", chat_convs),
+        ("ultrachat", ultra_convs),
+        ("slimorca", orca_convs),
+        ("code", code_convs),
+        ("math", math_convs),
+    ):
         kept = 0
         for turns in convs:
             ids, mask = format_conversation(tokenizer, turns)
