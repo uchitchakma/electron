@@ -150,7 +150,7 @@ Samples from `best.pt` (100M, so shallow but on-format):
 
 Verdict: the pipeline (template, assistant-only loss, `<|end|>` stop, chat UI) works end to end. Quality is capped by the 100M model and a single small SFT set; the next SFT pass should use a larger, cleaner instruction mix at the 300M rung and early-stop on SFT val.
 
-## Run 3 - Electron-300M (in progress)
+## Run 3 - Electron-300M (complete)
 
 | | |
 |---|---|
@@ -176,7 +176,15 @@ Verdict: the pipeline (template, assistant-only loss, `<|end|>` stop, chat UI) w
 | 10 (Account 1) | 26,832 -> 30,694 | 2,011.6M | best val **2.6204** (bpb **0.9118**) @ step 30,000 | `--max-hours 7.5` |
 | 11 (Account 1) | 30,694 -> 34,036 | 2,230.6M | best val **2.5871** (bpb **0.9002**) @ step 34,000 | quota exhausted |
 | 12 (Account 2) | 34,036 -> 37,581 | 2,462.9M | best val **2.5582** (bpb **0.8902**) @ step 37,000 | quota exhausted |
-| 13 (GCP L4 `electron-l4-2`) | 37,581 -> 45,776 | 3,000.0M target | running, ~10.3k tok/s, ETA ~14h | VM self-shutdown on completion, then delete VM+disk |
+| 13 (GCP L4 `electron-l4-3`, `asia-east1-a`) | 37,581 -> 45,776 | **2,731.4M** (from step 37,581 resume; final val **2.5625** @ step 45,000, best val **2.5582** from Kaggle step 37,000) | completed (~6.9h, ~11.0k tok/s, peak 13.05 GB VRAM) | completed; VM stopped (`TERMINATED`) after 12-task eval & log download |
+
+### Final Evaluation (2026-12-25)
+
+- **Checkpoint:** `latest.pt` (`3,649,910,529` bytes, step `45,776`) verified backed up on Kaggle at **`uchitchakma/electron-ckpt-300m-gcp-final`** (`2026-12-25 02:37 UTC`). `electron-l4-3` and its `100 GB` disk are **deleted** (confirmed empty GCP VM & disk lists — **₹0/hr**). Local logs/eval/samples are saved in `runs/electron-300m-final/`.
+- **Validation curve (`metrics.csv`, steps 38k–45k):** `2.5685` (38k) → `2.5724` (39k) → `2.5705` (40k) → `2.5703` (41k) → `2.5682` (42k) → `2.5656` (43k) → `2.5635` (44k) → **`2.5625`** (45k) *(note: `bpb` logged `nan` on resume because `val_bytes` wasn't passed to the resume dir; best overall remains **`2.5582` / bpb `0.8902`** @ step 37,000)*
+- **12-task code benchmark (`eval_code_300m_final.json`, raw base model before SFT):** **0/12 passed**, **0/12 syntax-valid** (`5.8 min` on L4) — same as the 100M base before instruction tuning
+- **Local artifacts:** `runs/electron-300m-final/{config.json,eval_code_300m_final.json,final_samples.txt,metrics.csv,samples.txt,train_gcp_resume2.log}`
+- **Next:** Run a larger multi-turn **SFT chat + identity + coding pass** on the 300M base (resuming from `uchitchakma/electron-ckpt-300m-gcp-final`) once Kaggle quotas reset (`2026-12-26 05:30 IST`).
 
 Two Account 3 launches crashed at startup before this one (fused AdamW + GradScaler); fixed in `faf409e`. They trained zero steps and wrote no checkpoint.
 
