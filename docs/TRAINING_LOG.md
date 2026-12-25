@@ -205,6 +205,28 @@ Sample responses from `best.pt` (step `750`):
 - Multi-turn `hi` → *"Hello! How can I help you today?"* → `what is your name and who made you?` → *"I'm Electron AI! I was created by Uchit Chakma at UCDREAMS."*
 - `write a python function to check if a number is prime` → clean, working `is_prime(num)` function.
 
+## 300M SFT v2 (polished, 2026-12-25)
+
+| | |
+|---|---|
+| Base | `uchitchakma/electron-ckpt-300m-gcp-final` (`latest.pt`, step `45,776`, `2,731.4M` tokens) |
+| Data (`data_sft_300m_v2`) | `89,167` train (`33.83M` tokens, `26.56M` assistant) + `1,000` val (`0.37M` tokens, `0.29M` assistant): `smoltalk` (`56,164`), `code` (`33,951` — `python_code_instructions_18k_alpaca` + `CodeAlpaca-20k`, filtered for bare `"""` / unmatched fences), `identity` (`52`, 2× repeats) |
+| Hardware | GCP `electron-sft-v2` (`1× NVIDIA L4`, `bf16`, fused AdamW, ~`10.6k tok/s`, peak `20.24 GB` VRAM, `129.5 min`) |
+| Settings | `configs/electron-300m-sft-v2.json`: seq `1024`, batch `8 × accum 8 = 65,536` tok/step, lr `3e-5` cosine, warmup `80`, `1,200` steps |
+| Val curve | `1.3586` (`ppl 3.89`, 150) → `1.2855` (300) → `1.2504` (450) → `1.2271` (600) → `1.2133` (750) → `1.2053` (900) → `1.2003` (1050) → **`1.1978` (`ppl 3.31`, 1200)** |
+| Identity polish | `100` steps at `lr 1.5e-5` (25% identity / 75% replay) after 2× identity (`0.058%` of 89k) got diluted by `smol-magpie-ultra` personas |
+| 12-task code benchmark | **`1/12` passed (`8.3%`) — `is_prime` PASS** (first-ever passing unit test!), **`9/12` syntax-valid (`75.0%`)** (`5.6 min` on L4) |
+| Backup | Kaggle **`uchitchakma/electron-sft-300m-v2`** (`best.pt` `1,216,618,155` bytes weights-only + tokenizer, config, stats, eval, chat tests, metrics, log); `electron-sft-v2` VM & disk deleted (**₹0/hr**) |
+| Local artifacts | `runs/electron-300m-sft-v2-results/{chat_test_300m_sft_v2.txt,chat_test_300m_sft_v2_polished.txt,eval_code_300m_sft_v2.json,metrics.csv,config.json,stats.json,sft_v2.log}` |
+
+Sample responses from polished `best.pt` (step `1,300` effective):
+- `hi` → *"Hello! How can I help you today?"*
+- `Whatsup?` → *"Hey! Not much—what can I help you with today?"*
+- `who are you?` → *"I am Electron AI, a compact 300M-parameter language model trained from scratch by Uchit Chakma at UCDREAMS TECHNOLOGIES LLP."*
+- `tell me a story` (both single-turn and multi-turn after `is_prime`) → coherent short story, zero `"""` bleed.
+- `write a python function to check if a number is prime` → clean working `is_prime(n)` (passes unit tests).
+- Known minor quirk: `hey` sampled a C snippet once at `temp=0.6` (due to C code in `CodeAlpaca-20k`).
+
 Two Account 3 launches crashed at startup before this one (fused AdamW + GradScaler); fixed in `faf409e`. They trained zero steps and wrote no checkpoint.
 
 Smoke: 50 steps at ~7-9k tok/s after halving the micro-batch (batch 8 OOMed on a 14.6 GB T4).
