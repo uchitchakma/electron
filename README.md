@@ -11,10 +11,23 @@ every stage is visible, reproducible and explained here.
 
 The repository ships **one model family, built from scratch**:
 
-| Model | Status | What it proves |
+| Model | Status | What it proves / achieves |
 |---|---|---|
-| `Electron-25M` (24.65M params, random init) | trained on TinyStories | every component is ours: tokenizer, architecture, data pipeline, training loop |
-| `Electron-100M` (100.68M params, random init) | in progress — "tiny DeepSeek" ladder | how far a genuinely from-scratch model can go on free Kaggle compute |
+| `Electron-25M` (24.65M params, random init) | ✅ Complete | TinyStories v2 (`458.8M` tok) — **val_loss `1.1526` (`ppl 3.17`)** |
+| `Electron-100M` (100.68M params, random init) | ✅ Complete | 32k vocab, GQA, 2×T4 DDP (`1.77×`), `1.71B` tok — **val_loss `2.8865` (`bpb 0.9171`)** |
+| `Electron-300M` (304.14M params, random init) | ✅ Live (`SFT v2`) · `SFT v3` training | Verified 3B code+math corpus (`2.73B` tok logged), **base val `2.5582`**, **SFT v2 val `1.1978` (`ppl 3.31`)**, **`1/12` pass (`is_prime`)**, **`9/12` syntax-valid** |
+
+- **Live Playground (Oracle Cloud CPU):** https://ucdreams.com/electron-ai/playground/
+- **Full Story & Documentation:** https://ucdreams.com/electron-ai/
+- **Download `Q8_0` GGUF (`308.32 MiB`, runs in `llama.cpp` / Ollama / LM Studio):** https://www.kaggle.com/datasets/uchitchakma/electron-300m-gguf
+
+### Quick local run (`Q8_0` GGUF, ~170 tok/s on Apple Silicon)
+
+```bash
+llama-cli -m electron-300m-sft-v2-Q8_0.gguf \
+  -p "<|user|>write a python function to check if a number is prime<|end|><|assistant|>" \
+  -n 128 --temp 0.3 --single-turn -c 1024
+```
 
 No fine-tuning of other people's models: every weight here starts from random initialization and
 is trained by the code in this repository. The 100M run is documented in
@@ -329,8 +342,12 @@ All runs in order, with configs and results (details in [`docs/TRAINING_LOG.md`]
 
 | # | Model | Data | Tokens | Result | Status |
 |---|---|---|---|---|---|
-| 1 | Electron-25M (24.65M) | TinyStories v2 | 458.8M | val_loss 1.1526 · ppl 3.17 | ✅ done |
-| 2 | Electron-100M (100.68M) | mixed web/code/story | 1B → 5B | — | 🚧 in progress |
+| 1 | Electron-25M (24.65M) | TinyStories v2 | 458.8M | val_loss `1.1526` · ppl `3.17` | ✅ done |
+| 2 | Electron-100M (100.68M) | Web + Stories (0 code) | 1.71B | val_loss `2.8865` · bpb `0.9171` | ✅ done |
+| 3 | Electron-300M base (304.14M) | `data300m` (30.2% code+math) | 2.73B | val_loss `2.5582` · bpb `0.8902` · `0/12` code | ✅ done |
+| 4 | Electron-300M SFT v1 | smoltalk + Python + identity | 12.1M | val_loss `1.3413` · `0/12` pass · `10/12` syntax | ✅ done |
+| 5 | Electron-300M SFT v2 (polished) | smoltalk + code + identity polish | 33.8M | **val_loss `1.1978` · `ppl 3.31` · `1/12` pass (`is_prime`) · `9/12` syntax** | ✅ live & GGUF |
+| 6 | Electron-300M SFT v3 | Python-clean Evol + persona filter + multi-turn follow-ups | 44.0M | training on GCP L4 (`1,800` steps) | 🚧 running |
 
 ---
 
@@ -354,6 +371,9 @@ electron/
 │   └── electron-8b.json # scaling target (not runnable on free compute)
 ├── scripts/
 │   ├── build_corpus.py    # streams public datasets -> 32k tokenizer -> uint16 corpus
+│   ├── build_sft_v2.py    # SFT v2 mix (89k examples)
+│   ├── build_sft_v3.py    # SFT v3 mix (103k, Python-clean, follow-ups, persona filter)
+│   ├── export_hf_llama.py # exports Electron .pt -> HF LlamaForCausalLM (RoPE de-interleave)
 │   └── build_kaggle.py    # packages code as a Kaggle dataset + generates kernels
 ├── tests/
 │   ├── test_pipeline.py # CPU correctness checks
@@ -459,13 +479,11 @@ pretending a model trained on top of someone else's weights is "from scratch".
 ## Roadmap
 
 1. ~~**Finish the 25M run**~~ ✅ done: 14,000 steps, val_loss 1.1526, samples in this README.
-2. **Build the 100M "tiny DeepSeek" run**: 32k tokenizer, mixed corpus, 1B tokens first, then 5B.
-3. **Scale the from-scratch ladder**: 100M → 300M → 1B as compute and time allow.
-4. **DeepSeek ideas at small scale**: multi-token prediction, then MoE (8 experts, top-2) if it wins.
-5. **Agentic/coding data for pretraining**: add Python and web-dev code subsets for the north star
-   (a tiny, capable agentic coding model).
-6. **Chat stage on our own model**: SFT + preference tuning once the base is strong enough.
-7. **Architecture experiments**: GQA vs MHA, RoPE theta, context extension to 2048+, data dedup.
+2. ~~**Build the 100M "tiny DeepSeek" run**~~ ✅ done: 32k tokenizer, 2×T4 DDP (`1.77×`), 1.71B tokens (taught us strict corpus share verification).
+3. ~~**Electron-300M base + SFT v1/v2 + GGUF export**~~ ✅ done: `2.73B` tokens, SFT v2 val `1.1978`, first unit-test pass (`is_prime`), live on Oracle Cloud & exported as **`Q8_0` GGUF (`308.32 MiB`)**.
+4. **Electron-300M SFT v3** 🚧 running: Python-clean coding, persona-filtered chat, explicit multi-turn follow-ups.
+5. **Overtrain Electron-300M + Harness-Matched Agentic SFT**: push fresh multi-language code + docs tokens (`6B–9B+`) and train directly on the Electron AI harness tool/diff/skill schemas.
+6. **Scale to 1B+**: once 300M + harness is proven, drop the same recipe into a larger rung.
 
 ---
 
