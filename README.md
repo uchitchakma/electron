@@ -19,6 +19,7 @@ The repository ships **one model family, built from scratch**:
 
 - **Live Playground (Oracle Cloud CPU):** https://ucdreams.com/electron-ai/playground/
 - **Full Story & Documentation:** https://ucdreams.com/electron-ai/
+- **Desktop Agent Harness (Rust + Tauri + React):** https://github.com/uchitchakma/Electron-AI-Harness
 - **Download `Q8_0` GGUF (`308.32 MiB`, runs in `llama.cpp` / Ollama / LM Studio):** https://www.kaggle.com/datasets/uchitchakma/electron-300m-gguf
 
 ### Quick local run (`Q8_0` GGUF, ~170 tok/s on Apple Silicon)
