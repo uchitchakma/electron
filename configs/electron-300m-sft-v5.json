@@ -1,0 +1,34 @@
+{
+  "model": {
+    "vocab_size": 32768,
+    "d_model": 1024,
+    "n_layers": 24,
+    "n_heads": 16,
+    "n_kv_heads": 4,
+    "d_ff": 2816,
+    "max_seq_len": 2048,
+    "rope_theta": 10000.0,
+    "tie_embeddings": true
+  },
+  "train": {
+    "data": "data_sft_300m_v5/train.bin",
+    "mask_data": "data_sft_300m_v5/train_mask.bin",
+    "val_data": "data_sft_300m_v5/val.bin",
+    "val_mask_data": "data_sft_300m_v5/val_mask.bin",
+    "tokenizer": "data_sft_300m_v5/tokenizer.json",
+    "seq_len": 1024,
+    "batch_size": 8,
+    "grad_accum": 8,
+    "lr": 1.5e-05,
+    "min_lr_ratio": 0.1,
+    "warmup_steps": 100,
+    "max_steps": 1600,
+    "weight_decay": 0.05,
+    "grad_clip": 1.0,
+    "eval_interval": 200,
+    "ckpt_interval": 400,
+    "log_interval": 20,
+    "sample_interval": 400,
+    "sample_tokens": 140
+  }
+}
