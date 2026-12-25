@@ -227,6 +227,19 @@ Sample responses from polished `best.pt` (step `1,300` effective):
 - `write a python function to check if a number is prime` → clean working `is_prime(n)` (passes unit tests).
 - Known minor quirk: `hey` sampled a C snippet once at `temp=0.6` (due to C code in `CodeAlpaca-20k`).
 
+### SFT v3 — Electron-300M (2026-12-25)
+
+| | |
+|---|---|
+| Base | `uchitchakma/electron-ckpt-300m-gcp-final` (`latest.pt`, step `45,776`, `2,731.4M` tokens) |
+| Data (`data_sft_300m_v3`) | `102,613` train (`43.99M` tokens, `33.80M` assistant) + `1,000` val: drops `CodeAlpaca-20k` C noise, adds Python-clean `Evol-Instruct-Code-80k-v1` + `python_code_instructions_18k_alpaca` (`43,662` code, `42.5%`), persona-filtered `smoltalk` (`59,203`), and `748` identity + multi-turn follow-ups (`0.72%`) |
+| Hardware | GCP `electron-sft-v3` (`1× NVIDIA L4`, `bf16`, fused AdamW, `10.6k tok/s`, peak `20,612 MiB` VRAM, `193.0 min`) |
+| Settings | `configs/electron-300m-sft-v3.json`: seq `1024`, batch `8 × accum 8 = 65,536` tok/step, lr `2.5e-5` cosine, warmup `100`, `1,800` steps |
+| Val curve | `1.3252` (200) → `1.2511` (400) → `1.2151` (600) → `1.1921` (800) → `1.1759` (1000) → `1.1666` (1200) → `1.1608` (1400) → `1.1570` (1600) → **`1.1545` (`ppl 3.17`, 1800)** |
+| 12-task code benchmark *(native `<\|user\|>…<\|end\|><\|assistant\|>`)* | **`4/12` passed (`33.3%`)** — **`is_prime`**, **`factorial`**, **`count_vowels`**, **`fibonacci`** (4× jump over SFT v2's `1/12`!), **`12/12` syntax-valid (`100.0%`)** |
+| Chat & multi-turn tests | `hey`/`hi` → clean greeting; `Whatsup?` → natural reply; `who are you?` → *"I'm Electron AI, a lightweight open-weight model trained from scratch for coding and debugging."* ; `write hello world in python` → `now in java` → **perfect** fenced Python followed by **perfect** fenced Java |
+| Backup & release | Kaggle **`uchitchakma/electron-sft-300m-v3`** (`best.pt` `1,216,602,731` bytes + `weights_fp16.pt` `675,453,102` bytes + tokenizer, config, eval, samples, metrics, log verified); `electron-sft-v3` VM & disk deleted (**₹0/hr**); `Q8_0` GGUF (`308.32 MiB`) live in Electron AI Harness (`132.3 t/s`) and Oracle Cloud Playground (`12.6 tok/s`) |
+
 Two Account 3 launches crashed at startup before this one (fused AdamW + GradScaler); fixed in `faf409e`. They trained zero steps and wrote no checkpoint.
 
 Smoke: 50 steps at ~7-9k tok/s after halving the micro-batch (batch 8 OOMed on a 14.6 GB T4).
