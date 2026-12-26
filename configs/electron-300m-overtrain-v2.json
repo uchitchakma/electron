@@ -1,0 +1,32 @@
+{
+  "model": {
+    "vocab_size": 32768,
+    "d_model": 1024,
+    "n_layers": 24,
+    "n_heads": 16,
+    "n_kv_heads": 4,
+    "d_ff": 2816,
+    "max_seq_len": 2048,
+    "rope_theta": 10000.0,
+    "tie_embeddings": true
+  },
+  "train": {
+    "data": "data_overtrain_300m_v2/train.bin",
+    "val_data": "data_overtrain_300m_v2/val.bin",
+    "tokenizer": "data_overtrain_300m_v2/tokenizer.json",
+    "seq_len": 1024,
+    "batch_size": 8,
+    "grad_accum": 8,
+    "lr": 1.2e-4,
+    "min_lr_ratio": 0.1,
+    "warmup_steps": 300,
+    "max_steps": 7630,
+    "weight_decay": 0.1,
+    "grad_clip": 1.0,
+    "eval_interval": 500,
+    "ckpt_interval": 500,
+    "log_interval": 50,
+    "sample_interval": 1000,
+    "sample_tokens": 140
+  }
+}

@@ -55,7 +55,18 @@ GENERAL_CODE_MIX: list[tuple[str, str | None, float]] = [
     ("HuggingFaceTB/finemath", "finemath-4plus", 0.05),
 ]
 
-MIXES = {"base": MIX, "code-math": CODE_MATH_MIX, "general-code": GENERAL_CODE_MIX}
+MIXES = {
+    "base": MIX,
+    "code-math": CODE_MATH_MIX,
+    "general-code": GENERAL_CODE_MIX,
+    "overtrain-v2": [
+        ("codeparrot/codeparrot-clean", None, 0.40),
+        ("open-web-math/open-web-math", None, 0.15),
+        ("HuggingFaceTB/finemath", "finemath-4plus", 0.15),
+        ("HuggingFaceTB/smollm-corpus", "fineweb-edu-dedup", 0.25),
+        ("HuggingFaceTB/smollm-corpus", "cosmopedia-v2", 0.05),
+    ],
+}
 
 TEXT_FIELDS = ("text", "content", "story", "code")
 
