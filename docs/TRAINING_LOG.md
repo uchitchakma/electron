@@ -252,6 +252,18 @@ Sample responses from polished `best.pt` (step `1,300` effective):
 | 12-task code benchmark *(native template)* | **`4/12` passed (`33.3%`)** (`is_prime`, `factorial`, `count_vowels`, `fibonacci`), **`12/12` syntax-valid (`100.0%`)** |
 | Domain & agent tests | Exact **WordPress `wp_enqueue_scripts` PHP**, **Unix `lsof`/`ss`/`kill`**, **HTML/CSS Counter**, **`(a+b)^2 = a^2 + 2ab + b^2`**, **paraphrased identity** (*"are you aware who you are?"*), **3/3 Harness `<tool>` JSON calls** (`list_dir`, `web_search`, `run_command`), **3-turn `Python → Java → PHP`**. Remaining gaps targeted by SFT v5: arithmetic (`200 * 0.15`), ask-back-when-unsure, Elementor CSS repetition, OWASP security & Ubuntu/OS CLI |
 
+### SFT v5 — Electron-300M (2026-12-26)
+
+| | |
+|---|---|
+| Base | `uchitchakma/electron-sft-300m-v4` (`best.pt`, step `2,400`, weights-only resume) |
+| Data (`data_sft_300m_v5`) | `69,386` train (`25.72M` tokens) + `1,000` val (`0.37M` tokens): `sc2-exec-filter-50k` (`34,938`), `orca-math-200k` (`15,999`), `ultrachat_200k` (`17,909`), curated v5 (`1,540` — ask-back, Ubuntu/Linux/macOS/Windows OS, OWASP/security, React/RN/Tauri/Mongo/AWS/GCP/WP REST/Elementor/Scraping, `<tool>` + `spawn_subagent`) |
+| Hardware | GCP `electron-sft-v4` (`asia-east1-b`, `1× NVIDIA L4`, `bf16`, `10.6k tok/s`, peak `20.17 GB` VRAM, `170.8 min`) |
+| Settings | `configs/electron-300m-sft-v5.json`: seq `1024`, batch `8 × accum 8 = 65,536` tok/step, lr `1.5e-5` cosine, warmup `100`, `1,600` steps |
+| Val curve | `1.1214` (200) → `1.1043` (400) → `1.0941` (600) → `1.0887` (800) → `1.0851` (1000) → `1.0825` (1200) → `1.0812` (1400) → **`1.0806` (`ppl 2.95`, first time < 3.0!, train `0.9197`, 1600)** |
+| 12-task code benchmark *(native template)* | **`4/12` passed (`33.3%`)** (`is_prime`, `factorial`, **`reverse_words`**, `fibonacci`), `11/12` syntax-valid (`91.7%`) |
+| Domain, typo & agent wins | **Perfect `write pyhton func to check prim num`**, exact **ask-back** (`Coding`, `fix it`), exact **Ubuntu `apt`/`ufw`/`systemctl`/`journalctl`**, **Windows PowerShell**, **authorized `nmap`**, **React / React Native / Tauri 2 / MongoDB / WP REST / clean Elementor CSS / BeautifulSoup**, **4/4 Harness `<tool>` + `spawn_subagent`**. Scientific takeaway: SFT `pass@1` held `4/12` across v3→v4→v5 (proving SFT saturation on `2.73B` base tokens); **SFT v6** runs a short surgical typo + identity + playable HTML/JS polish before Base Overtraining |
+
 Two Account 3 launches crashed at startup before this one (fused AdamW + GradScaler); fixed in `faf409e`. They trained zero steps and wrote no checkpoint.
 
 Smoke: 50 steps at ~7-9k tok/s after halving the micro-batch (batch 8 OOMed on a 14.6 GB T4).
