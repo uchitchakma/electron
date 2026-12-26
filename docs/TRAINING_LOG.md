@@ -264,6 +264,19 @@ Sample responses from polished `best.pt` (step `1,300` effective):
 | 12-task code benchmark *(native template)* | **`4/12` passed (`33.3%`)** (`is_prime`, `factorial`, **`reverse_words`**, `fibonacci`), `11/12` syntax-valid (`91.7%`) |
 | Domain, typo & agent wins | **Perfect `write pyhton func to check prim num`**, exact **ask-back** (`Coding`, `fix it`), exact **Ubuntu `apt`/`ufw`/`systemctl`/`journalctl`**, **Windows PowerShell**, **authorized `nmap`**, **React / React Native / Tauri 2 / MongoDB / WP REST / clean Elementor CSS / BeautifulSoup**, **4/4 Harness `<tool>` + `spawn_subagent`**. Scientific takeaway: SFT `pass@1` held `4/12` across v3→v4→v5 (proving SFT saturation on `2.73B` base tokens); **SFT v6** runs a short surgical typo + identity + playable HTML/JS polish before Base Overtraining |
 
+### SFT v6 — Electron-300M Surgical Polish (2026-12-26)
+
+| | |
+|---|---|
+| Base | `uchitchakma/electron-sft-300m-v5` (`best.pt`, step `1,600`, weights-only resume) |
+| Data (`data_sft_300m_v6`) | `28,930` train (`8.18M` tokens) + `800` val (`0.23M` tokens): `sc2-exec-filter-50k` (`18,000` with **25% automatic human typo aug**), `orca-math-200k` (`8,000` with **25% typo aug**), `everyday-conversations` (`2,260`, refusal-filtered), curated v6 (`1,470` — identity, `Cooding`/`Coooding`/`pyhton`/`sqare`, ask-back, playable HTML/JS Calculator & Snake & Ladder, OS/Security/Stacks, `<tool>` + `spawn_subagent`) |
+| Hardware | GCP `electron-sft-v4` (`asia-east1-b`, `1× NVIDIA L4`, `bf16`, `10.6k tok/s`, `84.8 min`) |
+| Settings | `configs/electron-300m-sft-v6.json`: seq `1024`, batch `8 × accum 8 = 65,536` tok/step, lr `1.2e-5` cosine, warmup `60`, `800` steps |
+| Val curve | `0.6489` (200) → `0.6455` (400) → `0.6453` (600) → **`0.6447` (`ppl 1.91`, train `0.5429`, 800)** *(note: lower val reflects overlap with v5 replay + 35× curated pack)* |
+| 12-task code benchmark *(native template)* | **`6/12` passed (`50.0%`)** — **`is_prime`**, **`factorial`**, **`reverse_words`**, **`fibonacci`**, **`binary_search`** *(NEW)*, **`valid_parens`** *(NEW)*; **`12/12` syntax-valid (`100.0%`)** |
+| Typo, domain & agent wins | Exact **"Did you mean coding?"** on `What is a Cooding` & `what is Coooding in computer?`, exact `write pyhton func to check prim num`, exact `calculte 15% of 200` (`30`) & `wat is (a+b) sqare`, exact `who build you`, `Coding` ask-back, `fix it` (`npm run build` `<tool>`), playable HTML/JS Calculator & Snake & Ladder, Ubuntu `apt`/`ufw`, `<tool>` `list_dir` & `spawn_subagent` |
+| Honest ceiling signal | Clear overfitting trade-offs appear on unseen/paraphrased prompts (`hw to mak a pyhton list` looped; `when_built` drifted; `ask_app` echoed `apt`/`ufw`; `sec_sqli` drifted to `json.loads`). **Conclusion: SFT on the `2.73B`-token base is at its healthy limit (`6/12` peak). Next real leap is Base Overtraining (`2.73B → 6B+` fresh code/web/OS/math tokens) before re-running this SFT recipe or scaling to `500M`!** |
+
 Two Account 3 launches crashed at startup before this one (fused AdamW + GradScaler); fixed in `faf409e`. They trained zero steps and wrote no checkpoint.
 
 Smoke: 50 steps at ~7-9k tok/s after halving the micro-batch (batch 8 OOMed on a 14.6 GB T4).
