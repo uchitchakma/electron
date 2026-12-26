@@ -1,4 +1,8 @@
-# Electron ⚡
+<p align="left">
+  <img src="assets/electron-logo.svg" alt="Electron AI" width="64" />
+</p>
+
+# Electron
 
 A language model built **from scratch**: tokenizer, transformer architecture, data pipeline and
 training loop. No `transformers`, no `tokenizers`, no training framework — just PyTorch, NumPy
