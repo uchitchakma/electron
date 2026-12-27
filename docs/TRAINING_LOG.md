@@ -277,6 +277,54 @@ Sample responses from polished `best.pt` (step `1,300` effective):
 | Typo, domain & agent wins | Exact **"Did you mean coding?"** on `What is a Cooding` & `what is Coooding in computer?`, exact `write pyhton func to check prim num`, exact `calculte 15% of 200` (`30`) & `wat is (a+b) sqare`, exact `who build you`, `Coding` ask-back, `fix it` (`npm run build` `<tool>`), playable HTML/JS Calculator & Snake & Ladder, Ubuntu `apt`/`ufw`, `<tool>` `list_dir` & `spawn_subagent` |
 | Honest ceiling signal | Clear overfitting trade-offs appear on unseen/paraphrased prompts (`hw to mak a pyhton list` looped; `when_built` drifted; `ask_app` echoed `apt`/`ufw`; `sec_sqli` drifted to `json.loads`). **Conclusion: SFT on the `2.73B`-token base is at its healthy limit (`6/12` peak). Next real leap is Base Overtraining (`2.73B → 6B+` fresh code/web/OS/math tokens) before re-running this SFT recipe or scaling to `500M`!** |
 
+### Base Overtrain v2 — Electron-300M (2026-12-26 → 2026-12-27)
+
+| | |
+|---|---|
+| Base | `uchitchakma/electron-ckpt-300m-gcp-final` (`latest.pt`, step `45,776`, `2,731.4M` tokens, full optimizer state matched `[169, 49]`) |
+| Data (`data_overtrain_300m_v2`) | **`500.0M` train + `10.0M` val** fresh tokens (`codeparrot-clean` `40%`, `fineweb-edu-dedup` `25%`, `open-web-math` `15%`, `finemath-4plus` `15%`, `cosmopedia-v2` `5%`) → **`3.23B` total base tokens** |
+| Hardware | GCP `electron-overtrain-v2` (`asia-east1-b`, `1× NVIDIA L4`, `bf16`, `10.6k tok/s`, peak `20.24 GB` VRAM, `800.2m` ≈ `13.3h`) |
+| Settings | `configs/electron-300m-overtrain-v2.json`: seq `1024`, batch `8 × accum 8 = 65,536` tok/step, lr `1.2e-4` cosine, warmup `300`, `7,630` steps |
+| Val curve | `2.0359` (500) → `2.0439` (1000) → `2.0403` (1500) → `2.0338` (2000) → `2.0266` (2500) → `2.0199` (3000) → `2.0174` (3500) → `2.0042` (4000) → `1.9988` (4500) → `1.9909` (5000) → `1.9858` (5500) → `1.9797` (6000) → `1.9745` (6500) → `1.9718` (7000) → **`1.9695` (`ppl 7.17`, 7500)** |
+| Backup | Verified on Kaggle: `chakmauchit/electron-ckpt-300m-overtrain-v2` (`weights_fp16.pt` `675,452,974` B, `ready`) |
+
+### SFT v7 — Electron-300M Clean Broad SFT on `3.23B` Base (2026-12-27)
+
+| | |
+|---|---|
+| Base | `runs/electron-300m-overtrain-v2/weights_fp16.pt` (step `7,500`, `3.23B` base tokens, weights-only resume) |
+| Data (`data_sft_300m_v7`) | `64,968` train (`25.58M` tokens) + `1,000` val (`0.39M` tokens): `sc2-exec-filter-50k` (`35,000`), `orca-math-200k` (`14,000`), `ultrachat_200k` (`14,000`), `everyday-conversations` (`2,260`), curated v7 (`708`, `12×` repeats — `20%` human typo aug) |
+| Hardware | GCP `electron-overtrain-v2` (`asia-east1-b`, `1× NVIDIA L4`, `bf16`, `10.7k tok/s`, peak `20.17 GB`, `95.9 min`) |
+| Settings | `configs/electron-300m-sft-v7.json`: seq `1024`, batch `8 × accum 8 = 65,536` tok/step, lr `3e-5` cosine, warmup `60`, `900` steps |
+| Val curve | `1.5355` (150) → `1.4855` (300) → `1.4623` (450) → `1.4499` (600) → `1.4434` (750) → **`1.4409` (`ppl 4.22`, train `1.3933`, 900)** — only `0.05` train/val gap! |
+| 12-task code benchmark *(native template)* | `3/12` passed (`25.0%`) — `is_prime`, `fibonacci`, **`two_sum` *(NEW — never passed in v2–v6!)***; `11/12` syntax-valid (`91.7%`). Curated share (`1.07%`) was too small to hold identity/typo/tool recall alone → followed directly by Stage-2 polish `SFT v8` |
+| Backup | Verified on Kaggle: `chakmauchit/electron-sft-300m-v7` (`weights_fp16.pt` `675,453,102` B, `ready`) |
+
+### SFT v8 — Electron-300M Stage-2 Surgical Polish (2026-12-27)
+
+| | |
+|---|---|
+| Base | `runs/electron-300m-sft-v7/weights_fp16.pt` (step `900`, weights-only resume) |
+| Data (`data_sft_300m_v8`) | `20,115` train (`5.27M` tokens) + `800` val (`0.21M` tokens): `sc2-exec-filter-50k` (`12,000`, `25%` typo aug), `orca-math-200k` (`4,000`, `25%` typo aug), `everyday-conversations` (`2,260`), curated v7 (`2,655`, `45×` ≈ `12.7%` of mix) |
+| Hardware | GCP `electron-overtrain-v2` (`asia-east1-b`, `1× NVIDIA L4`, `bf16`, `10.7k tok/s`, peak `20.17 GB`, `47.6 min`) |
+| Settings | `configs/electron-300m-sft-v8.json`: seq `1024`, batch `8 × accum 8 = 65,536` tok/step, lr `2e-5` cosine, warmup `30`, `450` steps |
+| Val curve | **`0.8754` (`ppl 2.40`, train `0.8061`, 150 — `best.pt`)** → `0.8775` (300) → `0.8796` (450, `final.pt`) |
+| 12-task code benchmark *(native template)* | **`best.pt` (step 150):** `3/12` (`is_prime`, `factorial`, **`flatten` *(NEW!)***), `9/12` syntax · **`final.pt` (step 450):** `2/12` (`is_prime`, `binary_search`), **`12/12` syntax (`100%`)** |
+| Domain, typo & agent wins | **Best overall chat/typo/tool polish so far (`best.pt`, step 150):** exact `who built you`, exact `when were you built`, exact **"Did you mean coding?"**, exact `calculte 15% of 200` (`30`), **clean `hw to mak a pyhton list` (fixed v6's loop!)**, exact Ubuntu `apt`/`ufw`, and **4/4 `<tool>` calls** (`list_dir`, `glob`, `spawn_subagent`, `update_plan`). Across v6/v7/v8 combined, `Electron-300M` has now solved **`8/12` distinct held-out coding problems** (`is_prime`, `factorial`, `fibonacci`, `binary_search`, `valid_parens`, `reverse_words`, `two_sum`, `flatten`) |
+| Backup | Verified on Kaggle: `chakmauchit/electron-sft-300m-v8` (`weights_fp16.pt` `675,453,102` B, `ready`) |
+
+### Base Overtrain v3 — Electron-300M Ceiling Check (2026-12-27)
+
+| | |
+|---|---|
+| Base | `runs/electron-300m-overtrain-v2/latest.pt` (step `7,630`, `3.23B` tokens, full optimizer state) |
+| Data (`data_overtrain_300m_v3`) | **`130.0M` train + `4.0M` val** fresh tokens (same `overtrain-v2` 70% code/math mix) → **`3.36B` total base tokens (`11×` params)** |
+| Hardware | GCP `electron-overtrain-v2` (`asia-east1-b`, `1× NVIDIA L4`, `bf16`, `10.6k tok/s`, peak `20.24 GB`, `205.1+ min`) |
+| Settings | `configs/electron-300m-overtrain-v3.json`: seq `1024`, batch `8 × accum 8 = 65,536` tok/step, lr `6e-5` cosine, warmup `100`, `1,985` steps |
+| Val curve | **`2.0645` (330 — `best.pt`)** → `2.0707` (660) → `2.0731` (990) → `2.0697` (1320) → `2.0682` (1650) → `2.0667` (`ppl 7.90`, 1980) |
+| Scientific takeaway | Flat `val_loss` (`0.008` spread over `108M` fresh tokens) confirms **diminishing returns on the `304.14M` model at `3.36B` tokens**. `Electron-300M` has clearly earned promotion to **`Electron-500M`**, or a final targeted `Q8_0` GGUF export from `SFT v8` / `SFT v6`! |
+| Backup | Verified on Kaggle: `chakmauchit/electron-ckpt-300m-overtrain-v3` (`weights_fp16.pt` `675,452,974` B, `ready`) |
+
 Two Account 3 launches crashed at startup before this one (fused AdamW + GradScaler); fixed in `faf409e`. They trained zero steps and wrote no checkpoint.
 
 Smoke: 50 steps at ~7-9k tok/s after halving the micro-batch (batch 8 OOMed on a 14.6 GB T4).
