@@ -66,6 +66,13 @@ MIXES = {
         ("HuggingFaceTB/smollm-corpus", "fineweb-edu-dedup", 0.25),
         ("HuggingFaceTB/smollm-corpus", "cosmopedia-v2", 0.05),
     ],
+    "overtrain-v4": [
+        ("codeparrot/codeparrot-clean", None, 0.55),
+        ("HuggingFaceTB/finemath", "finemath-4plus", 0.15),
+        ("open-web-math/open-web-math", None, 0.10),
+        ("HuggingFaceTB/smollm-corpus", "cosmopedia-v2", 0.10),
+        ("HuggingFaceTB/smollm-corpus", "fineweb-edu-dedup", 0.10),
+    ],
 }
 
 TEXT_FIELDS = ("text", "content", "story", "code")
