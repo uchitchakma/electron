@@ -325,6 +325,65 @@ Sample responses from polished `best.pt` (step `1,300` effective):
 | Scientific takeaway | Flat `val_loss` (`0.008` spread over `108M` fresh tokens) confirms **diminishing returns on the `304.14M` model at `3.36B` tokens**. `Electron-300M` has clearly earned promotion to **`Electron-500M`**, or a final targeted `Q8_0` GGUF export from `SFT v8` / `SFT v6`! |
 | Backup | Verified on Kaggle: `chakmauchit/electron-ckpt-300m-overtrain-v3` (`weights_fp16.pt` `675,452,974` B, `ready`) |
 
+### Base Overtrain v4 — Electron-300M Focused 1B Code/Math/Edu Run (2026-12-27 → 2026-12-28)
+
+| | |
+|---|---|
+| Base | `runs/electron-300m-overtrain-v3` (`bf16` continuation on fresh `1B` focused mix) |
+| Data (`data_overtrain_300m_v4`) | **`1,000.0M` train + `15.0M` val** tokens (`codeparrot-clean` `55.8%`, `finemath-4plus` `15.2%`, `open-web-math` `10.2%`, `cosmopedia-v2` `10.1%`, `fineweb-edu-dedup` `10.1%`) |
+| Hardware | GCP `electron-overtrain-v4` (`asia-east1-b`, `1× NVIDIA L4`, `bf16`, `10.7k tok/s`, peak `20.17 GB` VRAM, `1,567.4m` ≈ `26h 07m`) |
+| Settings | `configs/electron-300m-overtrain-v4.json`: `15,260` steps, `1,000.1M` tokens |
+| Val curve | `1.4325` (4000) → `1.4248` (5000) → `1.3917` (8000) → `1.3856` (9000) → `1.3748` (10000) → `1.3674` (11000) → `1.3606` (12000) → `1.3571` (13000) → `1.3539` (14000) → **`1.3510` (`ppl 3.86`, 15000 — `best.pt`)** |
+| Backup | Verified on Kaggle: `chakmauchit/electron-ckpt-300m-overtrain-v4` (`weights_fp16.pt` `644M`, `ready`) |
+
+### SFT v9 — First Polish on `overtrain-v4` (2026-12-28)
+
+| | |
+|---|---|
+| Base | `runs/electron-300m-overtrain-v4/best.pt` (step `15,000`, step counter reset) |
+| Data (`data_sft_300m_v9`) | Reused `scripts/build_sft_v8.py` (`20,115` train / `5.27M` tok + `800` val / `0.21M` tok): `sc2-exec-filter` (`12k`), `orca-math` (`4k`), `everyday-conversations` (`2.26k`), `CURATED_V7` (`45×`, `2,655`) |
+| Hardware | GCP `electron-overtrain-v4` (`1× NVIDIA L4`, `bf16`, `10.7k tok/s`, peak `20.24 GB`, `47.4 min`) |
+| Val curve | `0.9953` (`ppl 2.71`, 150) → `0.9610` (`ppl 2.61`, 300) → **`0.9575` (`ppl 2.61`, 450 — `best.pt`)** |
+| Export | `Q8_0` GGUF (`308.32 MiB`, `8.50 BPW`) via `export_hf_llama.py` + `llama.cpp` |
+| What worked | Clean greetings (`"hi"` → `"Hello"`), exact Electron identity & capabilities recall, valid Markdown HTML/CSS structure |
+| **Mistakes & failure examples found in live Harness testing** | **1) HTML/Python bleed:** `<p id="status">Python Solution!</p>` appeared inside an HTML page with mixed calculator buttons (`add('(')`) and invented JS (`new Html(...)`, `new Ui_Node`). **2) Contradictory follow-up:** *"are you trained to do task yet?"* → *"Yes, I'm trained to do tasks **but not to do them**."* **3) Missed context:** *"I mean like accessing my computer etc?"* → generic workspace-tidiness filler. **Root cause:** `45×` curated repeats caused phrase memorization bleed, and `sc2-exec-filter` is mostly Python (almost no real HTML/CSS/JS). |
+| Backup | Verified on Kaggle: `chakmauchit/electron-sft-300m-v9` (`ready`) |
+
+### SFT v10 — Broad Multi-Turn Q&A Experiment *(FAILED — NOT SHIPPED)* (2026-12-28)
+
+| | |
+|---|---|
+| Base | `runs/electron-300m-overtrain-v4/best.pt` (fresh) |
+| Data (`data_sft_300m_v10`) | `scripts/build_sft_v10.py`: `69,354` train (`29.08M` tok) + `1,000` val (`0.41M` tok): `SmolTalk(all)` (`20k`), `UltraChat-200k` (`14k`), `SlimOrca` (`10k`), `sc2-exec-filter` (`12k`), `glaive` web/CLI (`8k`), `orca-math` (`6k`), `CURATED_V7` (`6×` = `354`, `0.5%` share) |
+| Hardware | GCP `electron-overtrain-v4` (`1× NVIDIA L4`, `bf16`, `79.6 min`) |
+| Val curve | `1.9085` (150) → `1.8493` (300) → `1.8254` (450) → `1.8150` (600) → `1.8108` (`ppl 6.12`, 750) |
+| **What failed (exact examples)** | **1) Synthetic email poison:** `"Hi"` → *"Dear Michael, I hope this email finds you well... Best regards, Emily"*. `"hi"` → *"Hi Emily, I hope you're doing well!... Best regards, Emily"*. **2) Identity wiped out:** `"who are you?"` → looped *"I am a newcomer to the world."* (`CURATED_V7` diluted to `0.5%`). **3) Greedy repetition:** Python `reverse_string` looped `.replace('\n', '\\n')`. |
+| **Root cause** | `UltraChat-200k` and `SmolTalk(all)` are heavily packed with long synthetic `"Write an email..."` templates that overwhelmed a `304M` model's short-chat distribution. |
+
+### SFT v11 — Stage-2 Rescue on top of `SFT v10` *(FAILED — NOT SHIPPED)* (2026-12-28)
+
+| | |
+|---|---|
+| Base | `runs/electron-300m-sft-v10/best.pt` (attempted rescue on top of `v10`) |
+| Data (`data_sft_300m_v11`) | `16,462` train (`6.24M` tok) + `600` val: `SmolTalk(all)` (`3k`), `UltraChat` (`2k`), `SlimOrca` (`2k`), `sc2` (`4k`), `glaive` web (`3k`), `orca-math` (`2k`), `CURATED_V7` (`18×` = `1,062`) |
+| Hardware | GCP `electron-overtrain-v4` (`1× NVIDIA L4`, `bf16`, `~22 min`, `220` steps) |
+| Val curve | `1.6539` (`ppl 5.23`, 110) → `1.6477` (`ppl 5.19`, 220) |
+| **What failed (exact examples)** | **1) Email poison persisted:** `"hi"` → *"Hi Emily, I hope you're doing well!..."*. **2) Hallucinated identity:** `"who are you?"` → *"I am you. I am a person who loves you and wants to be with you."* **3) Contradiction & Python bug:** *"I'm not trained... However, I'm trained..."* and `s.reverse()` (invalid on `str`). |
+| **Lesson learned** | **Do not patch over poisoned Stage-1 weights.** Once `UltraChat` / `SmolTalk(all)` emails enter a `304M` model, a short Stage-2 polish with those same splits still inside cannot undo it — must restart fresh from `overtrain-v4/best.pt`. |
+
+### SFT v12 — Clean `overtrain-v4` Release *(CURRENT LIVE)* (2026-12-28 → 2026-12-29)
+
+| | |
+|---|---|
+| Base | **`runs/electron-300m-overtrain-v4/best.pt` (fresh — discarded `v10` & `v11`)** |
+| Data (`data_sft_300m_v12`) | `scripts/build_sft_v12.py`: `26,705` train (`7.97M` tok) + `800` val (`0.25M` tok): `sc2-exec-filter` Python (`14k`), **strictly filtered `glaive` HTML/CSS/JS** (`4k` — requires real code markers, blocks `"dear "`, `"best regards"`, `"emily"`, `"michael"`), `orca-math` (`4k`), **`smoltalk/everyday-conversations` only** (`2.26k`), `CURATED_V7` (`55×` = `3,245`) |
+| Hardware | GCP `electron-overtrain-v4` (`1× NVIDIA L4`, `bf16`, `10.7k tok/s`, peak `20.24 GB`, `55 min`) |
+| Settings | `configs/electron-300m-sft-v12.json`: `520` steps, `34.1M` tokens, `lr 1.8e-5` cosine, warmup `35` |
+| Val curve | `1.1359` (`ppl 3.11`, 130) → `1.0749` (`ppl 2.93`, 260) → `1.0576` (`ppl 2.88`, 390) → **`1.0519` (`ppl 2.86`, 520 — `best.pt`)** |
+| **Fixes verified (`Q8_0`, `308.32 MiB`)** | **`"hi"`** → *"Hello! How can I help you today?"* (zero Emily/Michael emails!) · **`"who are you?"`** → exact Electron AI identity · **`HTML/CSS login card`** → clean `<!DOCTYPE html>` + `<style>` + `.login-card` (**zero `"Python Solution!"` bleed!**) · **`Python reverse_string`** → uses `[::-1]` |
+| Remaining limitations (next: `SFT v13` + DPO) | Under greedy/low-temp (`0.2`) without `repeat_penalty`, CSS/Python can still repeat lines; unseen Harness meta-question grammar is awkward (*"Yes, I trained to access my computer and run tasks yet."*). Next upgrade: strictly filtered short factual Q&A (`<350` tok, zero emails) + DPO preference pairs from real chat screenshots. |
+| Deployed | **Oracle API (`140.245.202.9`)**, **Electron AI Harness (`88d7730`)**, **Kaggle (`chakmauchit/electron-sft-300m-v12`, `ready`)** |
+
 Two Account 3 launches crashed at startup before this one (fused AdamW + GradScaler); fixed in `faf409e`. They trained zero steps and wrote no checkpoint.
 
 Smoke: 50 steps at ~7-9k tok/s after halving the micro-batch (batch 8 OOMed on a 14.6 GB T4).
