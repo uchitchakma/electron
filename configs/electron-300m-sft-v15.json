@@ -1,0 +1,34 @@
+{
+  "model": {
+    "d_ff": 2816,
+    "d_model": 1024,
+    "max_seq_len": 2048,
+    "n_heads": 16,
+    "n_kv_heads": 4,
+    "n_layers": 24,
+    "rope_theta": 10000.0,
+    "tie_embeddings": true,
+    "vocab_size": 32768
+  },
+  "train": {
+    "batch_size": 4,
+    "ckpt_interval": 60,
+    "data": "data_sft_300m_v15/train.bin",
+    "eval_interval": 60,
+    "grad_accum": 8,
+    "grad_clip": 1.0,
+    "log_interval": 10,
+    "lr": 7e-06,
+    "mask_data": "data_sft_300m_v15/train_mask.bin",
+    "max_steps": 180,
+    "min_lr_ratio": 0.1,
+    "sample_interval": 60,
+    "sample_tokens": 200,
+    "seq_len": 2048,
+    "tokenizer": "data_sft_300m_v15/tokenizer.json",
+    "val_data": "data_sft_300m_v15/val.bin",
+    "val_mask_data": "data_sft_300m_v15/val_mask.bin",
+    "warmup_steps": 15,
+    "weight_decay": 0.05
+  }
+}

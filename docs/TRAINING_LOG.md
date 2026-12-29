@@ -405,7 +405,7 @@ Batch 16 OOMed on the L4; batch 8 fits with `expandable_segments`. The Kaggle se
 
 The first L4 VM was deleted by the user on 2026-12-20 (only ~10% faster than free 2xT4 DDP). On 2026-12-24, with all Kaggle quotas exhausted, a fresh L4 VM (`electron-l4-2`, us-central1-a; us-east4-c was stocked out) resumed from step 37,581 (2.463B tokens, val 2.5582) to finish the last 537M tokens (~14h, ~$10). A wrapper on the VM backs the checkpoint up hourly to Kaggle and shuts the VM down itself on completion; a Mac-side watcher then pulls and verifies the final checkpoint and deletes the VM and its disk so no idle billing remains.
 
-### SFT v13 — Eval-driven data rebuild *(CURRENT LIVE)* (2026-12-29)
+### SFT v13 — Eval-driven data rebuild (2026-12-29)
 
 | | |
 |---|---|
@@ -429,6 +429,29 @@ The first L4 VM was deleted by the user on 2026-12-20 (only ~10% faster than fre
 | Val curve (masked) | `1.0195` (90) → `1.0137` (180) → **`1.0121` (270)** |
 | Expanded eval | v13 **`12.0/41`** → v14 **`18.5/41`**. Multiturn `0.5→3.0/3`, web `0→2.0/2`, instruction `0→1.5/3`, factual `1→2/4`, summarization `0.5→1/1`. Arithmetic still `0/4`, long-form still short |
 | **Gate / deploy** | **NOT deployed.** Identity regressed `1.5→0.5/2`: teacher-job persona returned on "are you a teacher? what is your job?" (repeated probes), violating identity no-regression gate. V13 final restored/remains live on Oracle; v14 kept as candidate + Kaggle backup `chakmauchit/electron-sft-300m-v14` |
+
+### SFT v15 — Identity/math/long-form fix attempt, gate failed, deployed by owner override *(CURRENT LIVE)* (2026-12-29)
+
+| | |
+|---|---|
+| Base | **SFT v14 final (step 270), continued** |
+| Data (`data_sft_300m_v15`) | `scripts/build_sft_v15.py`: `52,545` train (`4.93M` tok) + `1,000` val. Arithmetic `25,043` exhaustive/column drills, identity negatives `2,400`, Hinglish `2,200`, grammar `1,300`, translation `1,761`, long-form synth `950`, replay multiturn/web/instruction/agent/python, curated `600`x3 |
+| Hardware | GCP L4, smoke `10.4k tok/s`, full `180` steps ~23 min, VM on-time ~40 min, then stopped |
+| Settings | `configs/electron-300m-sft-v15.json`: seq `2048`, batch `4x8`, `180` steps (~2.39 epochs), `lr 7e-6` cosine, warmup `15`, eval/ckpt every `60`, correct mask keys |
+| Val curve (drill-heavy val) | `0.7470` (60) -> `0.6659` (120) -> **`0.6528` (180)** |
+| Expanded eval | v14 **`18.5/41`** -> v15 **`20.0/41`**. Identity teacher bug fixed `0.5->1.5/2`, long-form essay `637` words, reasoning `1.0/2`, multiturn/web wins preserved. Arithmetic still `0/4`, basic chat regressed `1.5->0.5`, second long-form `28` words, Hindi/Hinglish weak |
+| **Gate / deploy** | Gate required identity `2/2`, math `>=2/4`, long-form `>=400` words both, no category regress `>0.5`; v15 failed math/identity/long-form/basic-chat. **Deployed anyway 2026-12-29 by Uchit's explicit gate override** (eval `20.0/41`, best so far) to Oracle API + website/playground, superseding v13 live; v13/v12 rollbacks kept. Kaggle backup `chakmauchit/electron-sft-300m-v15` (ready). V16 priority: Hindi/Hinglish, arithmetic new approach, basic-chat replay |
+
+## SFT v16 — Hindi priority (2026-12-29, NOT deployed)
+| | |
+|---|---|
+| Base | SFT v15 final (step 180), continued |
+| Data | scripts/build_sft_v16.py: 39,097 train / 5.55M tok; Hindi Devanagari 3,500, Hinglish 3,500, translation 3,000, basic_chat 2,500, arithmetic digit-working 6,000, replay wins |
+| Settings | configs/electron-300m-sft-v16.json: 200 steps, lr 6e-6, seq 2048 batch 4x8, GCP L4 ~27 min train, VM stopped after |
+| Val | 0.4480 (50) -> 0.3536 (100) -> 0.3331 (150) -> 0.3282 (200) |
+| Eval v2 | original 41: 20.0/41 (level with v15); Hindi subset 4.0/15 (gate >=8). EN teacher denial clean, multiturn/web preserved, math 1/4; instruction/long-form regressed, Devanagari name/capital/translation garbled |
+| Gate/deploy | FAILED, not deployed; v15 restored live Oracle/playground. Report docs/evals/EXPANDED_EVAL_V16_REPORT.md |
+
 
 ## Where the records live
 
