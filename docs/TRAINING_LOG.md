@@ -371,7 +371,7 @@ Sample responses from polished `best.pt` (step `1,300` effective):
 | **What failed (exact examples)** | **1) Email poison persisted:** `"hi"` → *"Hi Emily, I hope you're doing well!..."*. **2) Hallucinated identity:** `"who are you?"` → *"I am you. I am a person who loves you and wants to be with you."* **3) Contradiction & Python bug:** *"I'm not trained... However, I'm trained..."* and `s.reverse()` (invalid on `str`). |
 | **Lesson learned** | **Do not patch over poisoned Stage-1 weights.** Once `UltraChat` / `SmolTalk(all)` emails enter a `304M` model, a short Stage-2 polish with those same splits still inside cannot undo it — must restart fresh from `overtrain-v4/best.pt`. |
 
-### SFT v12 — Clean `overtrain-v4` Release *(CURRENT LIVE)* (2026-12-28 → 2026-12-29)
+### SFT v12 — Clean `overtrain-v4` Release (2026-12-28 → 2026-12-29)
 
 | | |
 |---|---|
@@ -404,6 +404,19 @@ Moved the run off Kaggle's 7.5h sessions onto one continuous GCP VM (`electron-l
 Batch 16 OOMed on the L4; batch 8 fits with `expandable_segments`. The Kaggle session 3 was left running as an independent backup.
 
 The first L4 VM was deleted by the user on 2026-12-20 (only ~10% faster than free 2xT4 DDP). On 2026-12-24, with all Kaggle quotas exhausted, a fresh L4 VM (`electron-l4-2`, us-central1-a; us-east4-c was stocked out) resumed from step 37,581 (2.463B tokens, val 2.5582) to finish the last 537M tokens (~14h, ~$10). A wrapper on the VM backs the checkpoint up hourly to Kaggle and shuts the VM down itself on completion; a Mac-side watcher then pulls and verifies the final checkpoint and deletes the VM and its disk so no idle billing remains.
+
+### SFT v13 — Eval-driven data rebuild *(CURRENT LIVE)* (2026-12-29)
+
+| | |
+|---|---|
+| Base | **`runs/electron-300m-overtrain-v4/best.pt` (fresh, step 15000)** |
+| Data (`data_sft_300m_v13`) | `scripts/build_sft_v13.py`: `40,936` train (`11.17M` tok) + `999` val (`0.28M` tok), stratified before repeats. Mix driven by expanded-eval failure patterns: clean/typo/grammar/Hinglish conversation (`6k`), execution-verified agent trajectories in real `[tool_result name=...]` format (`6k`), Python (`8k`, incl. hidden-test-verified synthetic), web (`5k`), program-verified arithmetic (`4k`), math (`3k`), long-form + length-contrast pairs (`3k`), factual QA (`2k`), instruction/format (`2k`), greetings (`1.2k`), curated `600` unique ×3. Zero email/persona poison verified by spot-check |
+| Hardware | GCP `electron-overtrain-v4` (`1× NVIDIA L4`, `bf16`, smoke `10.4k tok/s`, peak `20.24 GB`); full run `55 min`, VM on-time `~1h19m` incl. setup/checkpoint pull, then stopped |
+| Settings | `configs/electron-300m-sft-v13.json`: seq `2048`, batch `4×8`, `470` steps (~2.76 epochs), `lr 2e-5` cosine, warmup `40`, ckpt/eval every `100` |
+| Val curve (masked) | `1.1155` (100) → `1.0415` (200) → `1.0190` (300) → **`1.0113` (400 — `best.pt`)**; step `470` final unevaluated by trainer |
+| **Mask-key bug found** | `electron/train.py` reads `mask_data`/`val_mask_data`, but v7/v8/v10/v12 configs used `mask`/`val_mask` — those runs likely trained **unmasked** (learning from user prompts too). v13 uses the correct keys; its val loss is therefore **not comparable** to v12's `1.0519` |
+| Expanded eval (41 prompts, `docs/evals/`) | v12 **`4.0/41`** → v13 best400 **`11.5/41`** → v13 final470 **`12.0/41`**. Improved: typo intent, Python palindrome/word-frequency, agent `read_file` tool call, identity (no teacher/Emily), factual. Still broken: arithmetic chains, multiturn recall, long-form length, instruction/format, reasoning, translation; web code regressed |
+| Deployed | **Oracle API** (v13 final step 470 live; v12 rollback kept on Oracle). Kaggle backup `chakmauchit/electron-sft-300m-v13` pending upload approval |
 
 ## Where the records live
 
