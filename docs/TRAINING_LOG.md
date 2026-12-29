@@ -465,6 +465,19 @@ The first L4 VM was deleted by the user on 2026-12-20 (only ~10% faster than fre
 | Gate/deploy | PASSED (factual regress only miss); DEPLOYED Oracle/playground/website journal/harness page. Report docs/evals/EXPANDED_EVAL_V17_REPORT.md |
 
 
+## SFT v18 — Hindi/factual/translation, DEPLOYED (2026-12-29)
+
+| | |
+|---|---|
+| Base | SFT v17 final (step 180), continued |
+| Data | scripts/build_sft_v18.py: 47,193 train / 6,529,840 tok, val 1,003 / 138,118 tok; factual_v18 broad bank, hindi_fact contrastive canonical, translation compositional triples, arithmetic partial-add/avg-speed, replay wins |
+| Settings | configs/electron-300m-sft-v18.json: 180 steps (~1.81 epochs), lr 4.5e-6 cosine min_ratio 0.1, warmup 15, seq 2048 batch 4x8, eval/ckpt every 45, GCP L4, VM stopped after |
+| Val | 0.2572 (45) -> 0.2381 (90) -> 0.2311 (135) -> **0.2285 (180)** |
+| Eval v2 | original 41: **26.0/41** (level with v17); Hindi subset **10.5/15** (v17 8.0, gate >=10); combined **36.5/56** vs v17 34.0/56 — best overall. Identity/teacher denial clean EN/Hinglish/Devanagari, multiturn/web preserved, math 2/4, translation 1.0; factual 1.5, instruction/long-form/reasoning regressed, Hindi compositional translation still weak |
+| Gate/deploy | Strict gate missed (overall not >26, factual <2.5, Hindi translation 1/4, mul/avg-speed wrong) but clearly best combined + Hindi priority + identity clean -> **DEPLOYED everywhere** (Oracle/playground/website/harness), v17 rollback kept. Report docs/evals/EXPANDED_EVAL_V18_REPORT.md |
+| Config-flat repackage | Raw export config was flat (model dict at top level), which crashed api_server expecting `config.model`; repackaged on Oracle wrapping config as `{model: cfg, train: {}}` -> weights_v18_oracle.pt md5 56f766b0…, health ok. Final fp16 checkpoint sha256 4d657919c8c88a0bc7c681346797ec0c4ca44af55d9ea3c82391ea7114a92434 |
+
+
 ## Where the records live
 
 | Record | Location |
