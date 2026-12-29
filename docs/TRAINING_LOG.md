@@ -453,6 +453,18 @@ The first L4 VM was deleted by the user on 2026-12-20 (only ~10% faster than fre
 | Gate/deploy | FAILED, not deployed; v15 restored live Oracle/playground. Report docs/evals/EXPANDED_EVAL_V16_REPORT.md |
 
 
+## SFT v17 — Hindi exact-fact + restore, DEPLOYED (2026-12-29)
+
+| | |
+|---|---|
+| Base | SFT v16 final (step 200), continued |
+| Data | scripts/build_sft_v17.py: 42,410 train / 6.00M tok; hindi_fact 4,200, translation anti-hijack 3,600, hinglish 3,200, instruction 3,200, long-form 1,400, basic 2,800, arithmetic carry 6,000, calc_tool 800, replay wins |
+| Settings | configs/electron-300m-sft-v17.json: 180 steps, lr 5e-6, seq 2048 batch 4x8, GCP L4 ~24 min train, VM stopped after |
+| Val | 0.3923 (45) -> 0.3736 (90) -> 0.3677 (135) -> 0.3660 (180) |
+| Eval v2 | original 41: **26.0/41** (v15/v16 20.0); Hindi subset **8.0/15** (gate >=8). Basic 2/2, multiturn/web preserved, math 2/4 (45+37=82), instruction/long-form restored, teacher denial clean EN/Hinglish/Devanagari; factual regressed, Hindi name/capital/translation still weak |
+| Gate/deploy | PASSED (factual regress only miss); DEPLOYED Oracle/playground/website journal/harness page. Report docs/evals/EXPANDED_EVAL_V17_REPORT.md |
+
+
 ## Where the records live
 
 | Record | Location |
