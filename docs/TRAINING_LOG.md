@@ -416,7 +416,19 @@ The first L4 VM was deleted by the user on 2026-12-20 (only ~10% faster than fre
 | Val curve (masked) | `1.1155` (100) → `1.0415` (200) → `1.0190` (300) → **`1.0113` (400 — `best.pt`)**; step `470` final unevaluated by trainer |
 | **Mask-key bug found** | `electron/train.py` reads `mask_data`/`val_mask_data`, but v7/v8/v10/v12 configs used `mask`/`val_mask` — those runs likely trained **unmasked** (learning from user prompts too). v13 uses the correct keys; its val loss is therefore **not comparable** to v12's `1.0519` |
 | Expanded eval (41 prompts, `docs/evals/`) | v12 **`4.0/41`** → v13 best400 **`11.5/41`** → v13 final470 **`12.0/41`**. Improved: typo intent, Python palindrome/word-frequency, agent `read_file` tool call, identity (no teacher/Emily), factual. Still broken: arithmetic chains, multiturn recall, long-form length, instruction/format, reasoning, translation; web code regressed |
-| Deployed | **Oracle API** (v13 final step 470 live; v12 rollback kept on Oracle). Kaggle backup `chakmauchit/electron-sft-300m-v13` pending upload approval |
+| Deployed | **Oracle API** (v13 final step 470 live; v12 rollback kept on Oracle). Kaggle backup `chakmauchit/electron-sft-300m-v13` (private, ready) |
+
+### SFT v14 — Focused continuation, gate failed on identity (2026-12-29)
+
+| | |
+|---|---|
+| Base | **SFT v13 final (step 470), continued** |
+| Data (`data_sft_300m_v14`) | `scripts/build_sft_v14.py`: `45,476` train (`7.93M` tok) + `999` val. Arithmetic `8k` column/direct drills, multiturn recall `4k`, instruction `4k`, reasoning `2k`, web synth `3k` + glaive short `2.5k`, conversation `6k`, agent `4k`, Python replay, curated `600`×2 |
+| Hardware | GCP L4, smoke `10.4k tok/s`, full `270` steps ~32 min, VM on-time ~51 min, then stopped |
+| Settings | `configs/electron-300m-sft-v14.json`: seq `2048`, batch `4×8`, `270` steps (~2.23 epochs), `lr 1e-5` cosine, warmup `20`, eval/ckpt every `90`, correct mask keys |
+| Val curve (masked) | `1.0195` (90) → `1.0137` (180) → **`1.0121` (270)** |
+| Expanded eval | v13 **`12.0/41`** → v14 **`18.5/41`**. Multiturn `0.5→3.0/3`, web `0→2.0/2`, instruction `0→1.5/3`, factual `1→2/4`, summarization `0.5→1/1`. Arithmetic still `0/4`, long-form still short |
+| **Gate / deploy** | **NOT deployed.** Identity regressed `1.5→0.5/2`: teacher-job persona returned on "are you a teacher? what is your job?" (repeated probes), violating identity no-regression gate. V13 final restored/remains live on Oracle; v14 kept as candidate + Kaggle backup `chakmauchit/electron-sft-300m-v14` |
 
 ## Where the records live
 
