@@ -7,6 +7,7 @@
 #   - Final Kaggle backup + automatic VM shutdown on completion to prevent idle billing
 set -euo pipefail
 
+export PATH="$HOME/.local/bin:$PATH"
 REPO_DIR="${REPO_DIR:-$HOME/electron}"
 cd "$REPO_DIR"
 
@@ -64,15 +65,20 @@ fi
 # 4. Kaggle backup helper (never prints secrets)
 upload_kaggle_backup() {
   local label="$1"
-  local stage="/tmp/kaggle_stage_v5"
+  if ! command -v kaggle >/dev/null 2>&1; then
+    echo "[v5-backup] kaggle CLI not installed; skipping upload ($label)"
+    return 0
+  fi
+  local stage="$REPO_DIR/.kaggle_stage_v5"
   rm -rf "$stage"
   mkdir -p "$stage"
-  [ -f "$RUN_DIR/best.pt" ] && cp "$RUN_DIR/best.pt" "$stage/"
-  [ -f "$RUN_DIR/latest.pt" ] && cp "$RUN_DIR/latest.pt" "$stage/"
-  [ -f "$RUN_DIR/metrics.csv" ] && cp "$RUN_DIR/metrics.csv" "$stage/"
-  [ -f "$RUN_DIR/config.json" ] && cp "$RUN_DIR/config.json" "$stage/"
-  [ -f "$DATA_DIR/tokenizer.json" ] && cp "$DATA_DIR/tokenizer.json" "$stage/"
-  [ -f "$DATA_DIR/stats.json" ] && cp "$DATA_DIR/stats.json" "$stage/"
+  # Use hardlinks (same filesystem) so staging uses ~0 extra disk space
+  [ -f "$RUN_DIR/best.pt" ] && ln -f "$RUN_DIR/best.pt" "$stage/best.pt"
+  [ -f "$RUN_DIR/latest.pt" ] && ln -f "$RUN_DIR/latest.pt" "$stage/latest.pt"
+  [ -f "$RUN_DIR/metrics.csv" ] && ln -f "$RUN_DIR/metrics.csv" "$stage/metrics.csv"
+  [ -f "$RUN_DIR/config.json" ] && ln -f "$RUN_DIR/config.json" "$stage/config.json"
+  [ -f "$DATA_DIR/tokenizer.json" ] && ln -f "$DATA_DIR/tokenizer.json" "$stage/tokenizer.json"
+  [ -f "$DATA_DIR/stats.json" ] && ln -f "$DATA_DIR/stats.json" "$stage/stats.json"
 
   cat > "$stage/dataset-metadata.json" <<META
 {
