@@ -478,6 +478,36 @@ The first L4 VM was deleted by the user on 2026-12-20 (only ~10% faster than fre
 | Config-flat repackage | Raw export config was flat (model dict at top level), which crashed api_server expecting `config.model`; repackaged on Oracle wrapping config as `{model: cfg, train: {}}` -> weights_v18_oracle.pt md5 56f766b0…, health ok. Final fp16 checkpoint sha256 4d657919c8c88a0bc7c681346797ec0c4ca44af55d9ea3c82391ea7114a92434 |
 
 
+## SFT v19 — greeting anti-overtrigger, NOT DEPLOYED (2026-12-30)
+
+| | |
+|---|---|
+| Base | SFT v18 final (step 180), continued |
+| Data | scripts/build_sft_v19.py: 52,045 train / 7.46M tok; greeting anti-overtrigger, hindi_advice, instruction/long/factual/math/translation boosts, identity_neg halved |
+| Settings | configs/electron-300m-sft-v19.json: 180 steps, lr 4e-6, seq 2048 batch 4x8, GCP L4, VM stopped after |
+| Val | 0.3042 (45) -> 0.2971 (90) -> 0.2948 (135) -> **0.2939 (180)** |
+| Eval v2 + greeting | original **26.5/41**, Hindi **8.0/15**, combined **34.5/56** (v18 36.5); greeting 5/6 no denial, identity clean; Hindi/instruction/long-form/bug-fix regressed. Local llama-cli Q8_0 eval (Oracle SSH/health timeouts), report docs/evals/EXPANDED_EVAL_V19_REPORT.md |
+| Gate/deploy | Gate FAILED -> **NOT deployed**, v18 remains live everywhere. Kaggle chakmauchit/electron-sft-300m-v19 preserved. |
+
+## SFT v20 — BROAD general + abstention, NOT DEPLOYED (2026-12-30)
+
+Broad natural chat/QA/code, abstention for unknown/future (say don't know), Hindi/Hinglish, instruction; drill replay trimmed. scripts/build_sft_v20.py: 53,439 train / 6,858,220 tok. Init from v18 (v19 not deployed). DPO plan docs/DPO_PLAN.md, plan docs/V20_PLAN.md. 300M ceiling not declared; 500M only after ceiling notify + owner test/permission.
+
+
+
+V20 result: trained 200 steps from v18 (val 0.2568), eval ~24/41 + Hindi ~4/15 = ~28/56 vs v18 36.5 — gate FAILED (broad dilution hurt Hindi/math), NOT deployed, v18 remained live. Report docs/evals/EXPANDED_EVAL_V20_REPORT.md (local audit), Kaggle chakmauchit/electron-sft-300m-v20 preserved.
+
+## SFT v21 — fresh consolidated SFT, DEPLOYED (2026-12-30)
+
+| | |
+|---|---|
+| Base | overtrain-v4 best (step 15000), fresh — not chained from v18/v19/v20 |
+| Data | scripts/build_sft_v21.py: 64,992 train / 8,652,829 tok, val 999; v18-strength Hindi/math/translation/factual replay + trimmed broad chat/QA/code/instruction + abstention 2,577 (known-contrast weight raised), greeting name-slot fix; plan docs/V21_PLAN.md |
+| Settings | configs/electron-300m-sft-v21.json: 750 steps, lr 2e-5 cosine min_ratio 0.05, warmup 40, seq 2048 batch 4x8, ckpt every 75, GCP L4, VM stopped after (~107 min on-time) |
+| Val | 0.7189 (75) -> 0.4285 (150) -> 0.3891 (225) -> 0.3770 (300) -> 0.3745 (375) -> 0.3738 (450) -> 0.3736 (525, best) -> 0.3750 (600) -> 0.3742 (675) -> 0.3748 (750 final, deployed) |
+| Eval | Local Q8_0 GGUF (sha256 ac63c37a137d50f652ce806fb0d7583d05b2e6d54c2d48bf879ef89a674dcc25), 80 prompts: original **~32/41** (v18 26.0), Hindi **~14/15** (v18 10.5), combined **~46/56** (v18 36.5); abstention 10/12, known contrast 5/6, greeting 5/6. Weak: 17x24, 240/6, grammar, haiku/one-word instruction, second-largest/bug-fix code, long-form length, Hindi recall/name slips. Report docs/evals/EXPANDED_EVAL_V21_REPORT.md |
+| Gate/deploy | Gate PASSED -> DEPLOYED final750 everywhere (Oracle/playground/website/harness/GGUF/Kaggle/GitHub/Mac), v18 rollback kept. Final fp16 sha256 a6d69e5f1225be1b63213565160548a15eb024f7e068a8a964ebf1bbc03fb7dc |
+
 ## Where the records live
 
 | Record | Location |
