@@ -19,19 +19,19 @@ The repository ships **one model family, built from scratch**:
 |---|---|---|
 | `Electron-25M` (24.65M params, random init) | ✅ Complete | TinyStories v2 (`458.8M` tok) — **val_loss `1.1526` (`ppl 3.17`)** |
 | `Electron-100M` (100.68M params, random init) | ✅ Complete | 32k vocab, GQA, 2×T4 DDP (`1.77×`), `1.71B` tok — **val_loss `2.8865` (`bpb 0.9171`)** |
-| `Electron-300M` (304.14M params, random init) | ✅ Live (`SFT v2`) · `SFT v3` training | Verified 3B code+math corpus (`2.73B` tok logged), **base val `2.5582`**, **SFT v2 val `1.1978` (`ppl 3.31`)**, **`1/12` pass (`is_prime`)**, **`9/12` syntax-valid** |
+| `Electron-300M` (304.14M params, random init) | ✅ Live (`SFT v21`) · `overtrain-v5` (`+1B → 5.36B`) running | **`~4.36B` base tokens** (`overtrain-v4` val **`1.3510` / `ppl 3.86`**), **`SFT v21` (`~32/41` expanded eval + `~14/15` Hindi = `~46/56`, `10/12` abstention)** |
 
-- **Live Playground (Oracle Cloud CPU):** https://ucdreams.com/electron-ai/playground/
+- **Live Playground (UCDREAMS Server):** https://ucdreams.com/electron-ai/playground/
 - **Full Story & Documentation:** https://ucdreams.com/electron-ai/
-- **Desktop Agent Harness (Rust + Tauri + React):** https://github.com/uchitchakma/Electron-AI-Harness ([Docs Page](https://ucdreams.com/electron-ai/harness/))
-- **Download `Q8_0` GGUF (`308.32 MiB`, runs in `llama.cpp` / Ollama / LM Studio):** https://www.kaggle.com/datasets/uchitchakma/electron-300m-gguf
+- **Desktop Agent Harness (Rust + Tauri 2 + React):** https://github.com/uchitchakma/Electron-AI-Harness ([Docs Page](https://ucdreams.com/electron-ai/harness/))
+- **Download `Q8_0` GGUF (`309 MB`, runs offline in `llama.cpp` / Electron AI Harness):** https://ucdreams.com/electron-ai/harness/
 
 ### Quick local run (`Q8_0` GGUF, ~170 tok/s on Apple Silicon)
 
 ```bash
-llama-cli -m electron-300m-sft-v2-Q8_0.gguf \
+llama-completion -m electron-ai-300m.gguf --no-conversation \
   -p "<|user|>write a python function to check if a number is prime<|end|><|assistant|>" \
-  -n 128 --temp 0.3 --single-turn -c 1024
+  -r "<|end|>" -r "<|user|>" -n 256 --temp 0.25 -c 2048
 ```
 
 No fine-tuning of other people's models: every weight here starts from random initialization and
@@ -81,10 +81,22 @@ is trained by the code in this repository. The 100M run is documented in
 The run is resumable: `latest.pt`, `best.pt`, `final.pt`, `metrics.csv` and `samples.txt` are
 saved by the training script in the run directory on Kaggle.
 
-### Electron-100M (from scratch, in progress)
+### Electron-100M (complete)
 
-The next rung: 100.68M parameters, 32k tokenizer, mixed general/code/story corpus, 5B-token
-target across resumable Kaggle sessions. Design and plan live in `docs/superpowers/`.
+Scaled to `100.68M` parameters (`12` layers, `d_model 768`, `12/4` GQA), the **`32,768` byte-level BPE tokenizer** (`32,509` merges), and `2× Tesla T4` DDP (`1.77×` real throughput scaling), reaching **`1.71B` tokens** (`val_loss 2.8865`, `bpb 0.9171`). Design and plan live in `docs/superpowers/`.
+
+### Flagship — Electron-300M (`304.14M` params, live + active max-out)
+
+| | |
+|---|---|
+| Model class | Decoder-only transformer, **`304.14M` parameters** (`270.58M` non-embedding), pure `torch.nn` |
+| Architecture | `24` layers · `d_model = 1024` · `d_ff = 2816` (SwiGLU) · `16` Q heads / `4` KV heads (4:1 GQA, `head_dim = 64`) · RoPE (`θ = 10,000`) · pre-norm `fp32` RMSNorm (`ε = 1e-6`) · tied embeddings · `max_seq_len = 2048` |
+| Tokenizer | Custom byte-level BPE (`electron/tokenizer.py`), **`32,768` vocab** (`256` bytes + `32,509` merges + `<\|end\|>`, `<\|user\|>`, `<\|assistant\|>`), zero `<unk>` |
+| Pretraining (`~4.36B` tok complete) | `~3.36B` general+code+math (`FineWeb-Edu`, `CodeParrot-Clean`, `Cosmopedia-v2`, `TinyStories`, `OpenWebMath`, `FineMath-4+`) + **`1.00B` `overtrain-v4`** (`55%` Python + `25%` math + `20%` edu; **best val `1.3510` / `ppl 3.86`**) |
+| Active continuation (`overtrain-v5`) | **`+1.00B` focused multi-language Code/Web/DevOps** at full `seq_len = 2048` (`OpenCoder` web-code `29.1%`, `StackExchange` `20.1%`, `CodeParrot` `20.1%`, non-minified `the-stack-smol-xl` `JS/HTML/CSS/TS/PHP/Shell/SQL/Dockerfile` `12.5%`, `FineWeb-Edu` `10.1%`, `Cosmopedia-v2` `8.1%`) |
+| Live SFT (`SFT v21`) | Fresh 750-step consolidated fine-tune from `overtrain-v4` on `64,992` examples (`8.65M` tokens, assistant-only loss mask): **`~32/41` expanded eval + `~14/15` Hindi (`~46/56`)**, `10/12` abstention |
+| Compute & precision | Early `0 → 2.46B`: `2× Tesla T4` DDP (`nccl`, `fp16` + `GradScaler`); `2.46B → 5.36B+` & SFT: **`1× NVIDIA L4 (23 GB)`** (`bf16` autocast, fused AdamW `β=(0.9, 0.95)`, `65,536` tok/step, `~10.1k–11.0k tok/s`) |
+| Deployment | `fp16` server weights (`645 MB`) on UCDREAMS Server + **`Q8_0` GGUF (`309 MB`)** bundled inside **Electron AI Harness** (Rust `harness-core` + Tauri 2 desktop agent runtime) |
 
 ---
 
@@ -213,11 +225,13 @@ RMSNorm → Linear (d_model → vocab) → logits (next-token distribution)
 
 ### Configurations in the repo
 
-| Config | ~Params | Where it runs | Status |
+| Config | ~Params | Architecture (`L / d / H / KV / ctx / vocab`) | Status |
 |---|---|---|---|
-| `configs/smoke-1m.json` | ~0.3M | CPU, seconds | Code/CI check |
-| `configs/electron-25m.json` | 24.65M | Kaggle T4 ×2 | **Trained in this project** |
-| `configs/electron-8b.json` | ~8B | Multi-GPU rental | Scaling target — see below |
+| `configs/smoke-1m.json` | ~0.3M | Tiny CPU sanity check | Code/CI check |
+| `configs/electron-25m.json` | `24.65M` | `8 / 512 / 8 / 2 / 512 / 4,096` | ✅ Complete (`458.8M` tok, `val 1.1526`) |
+| `configs/electron-100m.json` | `100.68M` | `12 / 768 / 12 / 4 / 1024 / 32,768` | ✅ Complete (`1.71B` tok, `2×T4` DDP) |
+| `configs/electron-300m.json` | **`304.14M`** | **`24 / 1024 / 16 / 4 / 2048 / 32,768`** | ✅ **Flagship (`4.36B` base + `SFT v21` live; `overtrain-v5` `+1B` running)** |
+| `configs/electron-8b.json` | ~8B | `32 / 4096 / 32 / 8 / 8192 / 128,256` | Scaling target — see below |
 
 `configs/electron-8b.json` is a Llama-8B-shaped config (`d_model 4096, 32 layers, 32 heads,
 8 KV heads, d_ff 14336, vocab 128256, ctx 8192`) kept as the scaling endpoint. The same
@@ -348,11 +362,12 @@ All runs in order, with configs and results (details in [`docs/TRAINING_LOG.md`]
 | # | Model | Data | Tokens | Result | Status |
 |---|---|---|---|---|---|
 | 1 | Electron-25M (24.65M) | TinyStories v2 | 458.8M | val_loss `1.1526` · ppl `3.17` | ✅ done |
-| 2 | Electron-100M (100.68M) | Web + Stories (0 code) | 1.71B | val_loss `2.8865` · bpb `0.9171` | ✅ done |
-| 3 | Electron-300M base (304.14M) | `data300m` (30.2% code+math) | 2.73B | val_loss `2.5582` · bpb `0.8902` · `0/12` code | ✅ done |
-| 4 | Electron-300M SFT v1 | smoltalk + Python + identity | 12.1M | val_loss `1.3413` · `0/12` pass · `10/12` syntax | ✅ done |
-| 5 | Electron-300M SFT v2 (polished) | smoltalk + code + identity polish | 33.8M | **val_loss `1.1978` · `ppl 3.31` · `1/12` pass (`is_prime`) · `9/12` syntax** | ✅ live & GGUF |
-| 6 | Electron-300M SFT v3 | Python-clean Evol + persona filter + multi-turn follow-ups | 44.0M | training on GCP L4 (`1,800` steps) | 🚧 running |
+| 2 | Electron-100M (100.68M) | FineWeb-Edu + Stories + Cosmopedia | 1.71B | val_loss `2.8865` · bpb `0.9171` (2×T4 DDP) | ✅ done |
+| 3 | Electron-300M base (`data300m`) | 55% FineWeb-Edu, 20% Python, 10% math, 15% stories/cosmopedia | ~3.36B | val_loss `2.5582` · bpb `0.8902` | ✅ done |
+| 4 | Electron-300M `overtrain-v4` | 55% CodeParrot, 25% FineMath/OpenWebMath, 20% edu | +1.00B (**~4.36B** total) | **val_loss `1.3510` · ppl `3.86`** (`15,260` steps, L4 `bf16`) | ✅ done |
+| 5 | Electron-300M `SFT v1–v20` | Iterative chat, code, Hindi/Hinglish, masked loss & filter audits | 5M–44M / run | Progressed `4.0/41` (`v12`) → `26.0/41 + 10.5/15` (`v18`) | ✅ logged |
+| 6 | **Electron-300M `SFT v21`** | Fresh consolidated SFT (`64,992` examples, `8.65M` tok) from `overtrain-v4` | 8.65M (`750` steps) | **`~32/41` expanded + `~14/15` Hindi (`~46/56`)**, `10/12` abstention | ✅ **live & GGUF** |
+| 7 | Electron-300M `overtrain-v5` + `SFT v22` | Multi-lang Web/JS/HTML/CSS/Shell/StackExchange/OpenCoder (`seq 2048`) + 1:1 Harness `<tool>` trajectories | +1.00B (**→ 5.36B**, toward `10B`) | L4 `bf16` training + E2E Harness benchmark gate | 🚧 running |
 
 ---
 
@@ -370,16 +385,22 @@ electron/
 │   ├── serve_tiny.py    # local web UI + JSON API for Electron-25M (http://127.0.0.1:7860)
 │   └── eval_code.py     # 12-task Python benchmark for any Electron checkpoint
 ├── configs/
-│   ├── smoke-1m.json    # tiny config for CPU checks
-│   ├── electron-25m.json# the trained from-scratch model
-│   ├── electron-100m.json# the "tiny DeepSeek" run
-│   └── electron-8b.json # scaling target (not runnable on free compute)
+│   ├── smoke-1m.json                  # tiny config for CPU checks
+│   ├── electron-25m.json              # 24.65M TinyStories model
+│   ├── electron-100m.json             # 100.68M 32k-vocab DDP model
+│   ├── electron-300m.json             # 304.14M flagship architecture (24L, 16/4 GQA, ctx 2048)
+│   ├── electron-300m-overtrain-v5.json# focused +1B code/web/devops 2048-ctx continuation
+│   ├── electron-300m-sft-v21.json     # live SFT v21 config
+│   ├── electron-300m-sft-v22.json     # Harness-matched agentic SFT v22 config
+│   └── electron-8b.json               # 8B scaling reference config
 ├── scripts/
-│   ├── build_corpus.py    # streams public datasets -> 32k tokenizer -> uint16 corpus
-│   ├── build_sft_v2.py    # SFT v2 mix (89k examples)
-│   ├── build_sft_v3.py    # SFT v3 mix (103k, Python-clean, follow-ups, persona filter)
-│   ├── export_hf_llama.py # exports Electron .pt -> HF LlamaForCausalLM (RoPE de-interleave)
-│   └── build_kaggle.py    # packages code as a Kaggle dataset + generates kernels
+│   ├── build_corpus.py                # streams public HF datasets -> 32k tokenizer -> uint16 corpus
+│   ├── build_overtrain_v5.py          # 13-source multi-language code/web/devops 1B builder
+│   ├── build_sft_v21.py               # consolidated SFT v21 dataset builder (65k examples)
+│   ├── build_sft_agent_v22.py         # execution-verified 1:1 Harness <tool> + skill SFT builder
+│   ├── eval_harness_e2e.py            # sandboxed end-to-end tool/coding/server/skill benchmark
+│   ├── export_hf_llama.py             # exports Electron .pt -> HF LlamaForCausalLM safetensors
+│   └── build_kaggle.py                # packages code & checkpoints for Kaggle
 ├── tests/
 │   ├── test_pipeline.py # CPU correctness checks
 │   └── test_build_corpus.py
@@ -483,12 +504,11 @@ pretending a model trained on top of someone else's weights is "from scratch".
 
 ## Roadmap
 
-1. ~~**Finish the 25M run**~~ ✅ done: 14,000 steps, val_loss 1.1526, samples in this README.
-2. ~~**Build the 100M "tiny DeepSeek" run**~~ ✅ done: 32k tokenizer, 2×T4 DDP (`1.77×`), 1.71B tokens (taught us strict corpus share verification).
-3. ~~**Electron-300M base + SFT v1/v2 + GGUF export**~~ ✅ done: `2.73B` tokens, SFT v2 val `1.1978`, first unit-test pass (`is_prime`), live on Oracle Cloud & exported as **`Q8_0` GGUF (`308.32 MiB`)**.
-4. **Electron-300M SFT v3** 🚧 running: Python-clean coding, persona-filtered chat, explicit multi-turn follow-ups.
-5. **Overtrain Electron-300M + Harness-Matched Agentic SFT**: push fresh multi-language code + docs tokens (`6B–9B+`) and train directly on the Electron AI harness tool/diff/skill schemas.
-6. **Scale to 1B+**: once 300M + harness is proven, drop the same recipe into a larger rung.
+1. ~~**Finish the 25M run**~~ ✅ done: 14,000 steps, val_loss `1.1526`, samples in this README.
+2. ~~**Build the 100M "tiny DeepSeek" run**~~ ✅ done: 32k tokenizer, 2×T4 DDP (`1.77×`), `1.71B` tokens (taught us strict corpus share verification).
+3. ~~**Electron-300M `~4.36B` base + `SFT v21` + `Q8_0` GGUF**~~ ✅ done: `overtrain-v4` (`val 1.3510`), `SFT v21` (`~46/56` combined eval, `10/12` abstention), live on UCDREAMS Server & bundled as **`Q8_0` GGUF (`309 MB`)** inside **Electron AI Harness**.
+4. **Electron-300M Max-Out (`4.36B → 10B`) + Harness Co-Design** 🚧 running: `overtrain-v5` (`+1.00B` multi-language Web/JS/HTML/CSS/Shell/DevOps/StackExchange at `seq 2048`), Rust `harness-core` 2048-context exoskeleton + auto syntax verification, and execution-verified Agentic `SFT v22`.
+5. **Scale to 500M / 1B+**: once the `300M` + Harness agentic recipe is maxed out and verified on real E2E tasks, scale the proven pipeline to the next rung.
 
 ---
 
