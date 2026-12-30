@@ -132,7 +132,9 @@
     }
     .epg-chat-list {
       flex: 1;
+      min-height: 0;
       overflow-y: auto;
+      overscroll-behavior: contain;
       display: flex;
       flex-direction: column;
       gap: 2px;
@@ -235,6 +237,7 @@
     .epg-main {
       flex: 1;
       min-width: 0;
+      min-height: 0;
       display: flex;
       flex-direction: column;
       background: var(--epg-bg);
@@ -290,7 +293,10 @@
     /* Messages */
     .epg-msgs {
       flex: 1;
+      min-height: 0;
       overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
       padding: 20px 18px 16px;
     }
     .epg-msgs-inner {
@@ -586,7 +592,7 @@
     </button>
 
     <div class="epg-side-label">Local Chats</div>
-    <div class="epg-chat-list" id="epgChatList"></div>
+    <div class="epg-chat-list" id="epgChatList" data-lenis-prevent></div>
 
     <div class="epg-side-foot">
       <div class="epg-status-pill">
@@ -613,7 +619,7 @@
       <span class="epg-head-badge" id="epgModelBadge">Electron-300M · Stored in browser</span>
     </header>
 
-    <div class="epg-msgs" id="epgMsgs">
+    <div class="epg-msgs" id="epgMsgs" data-lenis-prevent>
       <div class="epg-msgs-inner" id="epgMsgsInner">
         <div class="epg-empty" id="epgEmpty">
           <div class="epg-empty-logo" aria-hidden="true"></div>
