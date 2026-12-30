@@ -62,38 +62,14 @@ else
   echo "[v5] Resuming existing $RUN_DIR/latest.pt"
 fi
 
-# 4. Kaggle backup helper (never prints secrets)
+# 4. Kaggle backup helper (uses kagglehub + KGAT access token; never prints secrets)
 upload_kaggle_backup() {
   local label="$1"
-  if ! command -v kaggle >/dev/null 2>&1; then
-    echo "[v5-backup] kaggle CLI not installed; skipping upload ($label)"
-    return 0
-  fi
-  local stage="$REPO_DIR/.kaggle_stage_v5"
-  rm -rf "$stage"
-  mkdir -p "$stage"
-  # Use hardlinks (same filesystem) so staging uses ~0 extra disk space
-  [ -f "$RUN_DIR/best.pt" ] && ln -f "$RUN_DIR/best.pt" "$stage/best.pt"
-  [ -f "$RUN_DIR/latest.pt" ] && ln -f "$RUN_DIR/latest.pt" "$stage/latest.pt"
-  [ -f "$RUN_DIR/metrics.csv" ] && ln -f "$RUN_DIR/metrics.csv" "$stage/metrics.csv"
-  [ -f "$RUN_DIR/config.json" ] && ln -f "$RUN_DIR/config.json" "$stage/config.json"
-  [ -f "$DATA_DIR/tokenizer.json" ] && ln -f "$DATA_DIR/tokenizer.json" "$stage/tokenizer.json"
-  [ -f "$DATA_DIR/stats.json" ] && ln -f "$DATA_DIR/stats.json" "$stage/stats.json"
-
-  cat > "$stage/dataset-metadata.json" <<META
-{
-  "title": "Electron 300M Checkpoint Overtrain v5",
-  "id": "$KAGGLE_SLUG",
-  "licenses": [{"name": "CC0-1.0"}]
-}
-META
-
-  if kaggle datasets status "$KAGGLE_SLUG" >/dev/null 2>&1; then
-    kaggle datasets version -p "$stage" -m "overtrain-v5 $label $(date -u +%Y%m%d_%H%M)" --dir-mode zip || true
-  else
-    kaggle datasets create -p "$stage" --dir-mode zip || true
-  fi
-  rm -rf "$stage"
+  python3 scripts/kaggle_upload_v5.py \
+    --handle "$KAGGLE_SLUG" \
+    --run-dir "$RUN_DIR" \
+    --data-dir "$DATA_DIR" \
+    --notes "overtrain-v5 $label $(date -u +%Y%m%d_%H%M)" || true
 }
 
 # Start hourly background backup loop
