@@ -591,7 +591,7 @@
     <div class="epg-side-foot">
       <div class="epg-status-pill">
         <span class="epg-dot" id="epgDot"></span>
-        <span id="epgStatusText">Checking Oracle server…</span>
+        <span id="epgStatusText">Checking UCDREAMS Server…</span>
       </div>
       <div class="epg-links">
         <a href="https://ucdreams.com/electron-ai/" target="_blank" rel="noopener">Docs</a>
@@ -618,7 +618,7 @@
         <div class="epg-empty" id="epgEmpty">
           <div class="epg-empty-logo" aria-hidden="true"></div>
           <h2>Electron-300M Playground</h2>
-          <p>304M parameters · trained from scratch · live on Oracle Cloud CPU. Your chats stay saved locally in this browser.</p>
+          <p>304M parameters · trained from scratch · live on UCDREAMS Server. Your chats stay saved locally in this browser.</p>
           <div class="epg-chips">
             <button type="button" class="epg-chip" data-prompt="Who are you?">Who are you?</button>
             <button type="button" class="epg-chip" data-prompt="Write a Python function to check if a number is prime.">Prime check in Python</button>
@@ -953,7 +953,7 @@
       pending.wrap.remove();
       appendMessageNode("assistant", reply, meta, false);
     } catch {
-      const errMsg = "Could not reach the Oracle model server right now. Please try again in a moment.";
+      const errMsg = "Could not reach the UCDREAMS Server right now. Please try again in a moment.";
       chat.messages.push({ role: "assistant", content: errMsg, meta: "" });
       saveChats();
       pending.wrap.remove();
