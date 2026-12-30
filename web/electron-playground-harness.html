@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Electron-300M Playground</title>
+  <style>
+    /* Electron AI Harness–inspired Playground (zero settings, local chats only) */
+    .epg-shell {
+      --epg-bg: #faf9f5;
+      --epg-sidebar: #f2f0e8;
+      --epg-card: #ffffff;
+      --epg-hover: rgba(24, 24, 27, 0.06);
+      --epg-line: rgba(24, 24, 27, 0.11);
+      --epg-ink: #27272a;
+      --epg-ink-strong: #111827;
+      --epg-ink-muted: #52525b;
+      --epg-ink-subtle: #71717a;
+      --epg-accent: #C5453E;
+      --epg-accent-fg: #ffffff;
+      --epg-accent-soft: rgba(197, 69, 62, 0.12);
+      --epg-code-bg: #f4f2ec;
+
+      position: relative;
+      display: flex;
+      width: 100%;
+      height: calc(100vh - 110px);
+      min-height: 580px;
+      max-height: 920px;
+      margin: 0 auto;
+      background: var(--epg-bg);
+      color: var(--epg-ink);
+      border: 1px solid var(--epg-line);
+      border-radius: 18px;
+      overflow: hidden;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      box-sizing: border-box;
+    }
+
+    html.dark .epg-shell,
+    html[data-theme="dark"] .epg-shell,
+    .epg-shell.epg-dark {
+      --epg-bg: #0f1011;
+      --epg-sidebar: #151618;
+      --epg-card: #1b1d20;
+      --epg-hover: rgba(255, 255, 255, 0.065);
+      --epg-line: rgba(255, 255, 255, 0.09);
+      --epg-ink: #d4d4d8;
+      --epg-ink-strong: #f4f4f5;
+      --epg-ink-muted: #a1a1aa;
+      --epg-ink-subtle: #71717a;
+      --epg-accent: #C5453E;
+      --epg-accent-fg: #ffffff;
+      --epg-accent-soft: rgba(197, 69, 62, 0.2);
+      --epg-code-bg: #121316;
+    }
+
+    .epg-shell *, .epg-shell *::before, .epg-shell *::after {
+      box-sizing: border-box;
+    }
+
+    /* Sidebar */
+    .epg-side {
+      width: 248px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--epg-sidebar);
+      border-right: 1px solid var(--epg-line);
+      padding: 12px;
+      gap: 10px;
+      transition: transform 0.2s ease, margin-left 0.2s ease;
+      z-index: 20;
+    }
+    .epg-shell.epg-side-closed .epg-side {
+      margin-left: -248px;
+    }
+    .epg-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 2px 4px 4px;
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--epg-ink-strong);
+      letter-spacing: -0.01em;
+    }
+    .epg-brand-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--epg-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .epg-brand-icon::after {
+      content: "";
+      width: 11px;
+      height: 2.5px;
+      border-radius: 2px;
+      background: #fff;
+    }
+    .epg-new-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--epg-line);
+      background: var(--epg-card);
+      color: var(--epg-ink-strong);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .epg-new-btn:hover {
+      border-color: var(--epg-accent);
+    }
+    .epg-side-label {
+      padding: 6px 8px 2px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--epg-ink-subtle);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .epg-chat-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-right: 2px;
+    }
+    .epg-chat-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 7px 9px;
+      border-radius: 9px;
+      cursor: pointer;
+      color: var(--epg-ink);
+      font-size: 13px;
+      border: none;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      transition: background 0.12s;
+    }
+    .epg-chat-item:hover {
+      background: var(--epg-hover);
+    }
+    .epg-chat-item.active {
+      background: var(--epg-hover);
+      color: var(--epg-ink-strong);
+      font-weight: 500;
+    }
+    .epg-chat-title {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .epg-chat-del {
+      opacity: 0;
+      border: none;
+      background: transparent;
+      color: var(--epg-ink-subtle);
+      cursor: pointer;
+      padding: 2px 5px;
+      border-radius: 6px;
+      font-size: 14px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .epg-chat-item:hover .epg-chat-del,
+    .epg-chat-item.active .epg-chat-del {
+      opacity: 0.85;
+    }
+    .epg-chat-del:hover {
+      color: #ef4444;
+      background: var(--epg-hover);
+      opacity: 1;
+    }
+    .epg-side-foot {
+      border-top: 1px solid var(--epg-line);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .epg-status-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      color: var(--epg-ink-muted);
+      padding: 4px 6px;
+    }
+    .epg-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #71717a;
+      flex-shrink: 0;
+    }
+    .epg-dot.online { background: #22c55e; }
+    .epg-dot.offline { background: #ef4444; }
+    .epg-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      padding: 0 6px;
+      font-size: 11.5px;
+    }
+    .epg-links a {
+      color: var(--epg-ink-subtle);
+      text-decoration: none;
+    }
+    .epg-links a:hover {
+      color: var(--epg-ink-strong);
+      text-decoration: underline;
+    }
+
+    /* Main Panel */
+    .epg-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--epg-bg);
+    }
+    .epg-topbar {
+      height: 46px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--epg-line);
+      background: var(--epg-sidebar);
+    }
+    .epg-topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .epg-icon-btn {
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--epg-ink-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .epg-icon-btn:hover {
+      background: var(--epg-hover);
+      color: var(--epg-ink-strong);
+    }
+    .epg-head-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--epg-ink-strong);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .epg-head-badge {
+      font-size: 11px;
+      color: var(--epg-ink-subtle);
+      white-space: nowrap;
+    }
+
+    /* Messages */
+    .epg-msgs {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 18px 16px;
+    }
+    .epg-msgs-inner {
+      max-width: 760px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .epg-empty {
+      margin: 48px auto 0;
+      max-width: 560px;
+      text-align: center;
+      padding: 0 12px;
+    }
+    .epg-empty-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--epg-accent);
+      margin: 0 auto 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .epg-empty-logo::after {
+      content: "";
+      width: 20px;
+      height: 4px;
+      border-radius: 3px;
+      background: #fff;
+    }
+    .epg-empty h2 {
+      margin: 0 0 6px;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--epg-ink-strong);
+      letter-spacing: -0.02em;
+    }
+    .epg-empty p {
+      margin: 0 0 18px;
+      font-size: 13px;
+      color: var(--epg-ink-muted);
+    }
+    .epg-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+    .epg-chip {
+      border: 1px solid var(--epg-line);
+      background: var(--epg-card);
+      color: var(--epg-ink);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .epg-chip:hover {
+      border-color: var(--epg-accent);
+      color: var(--epg-ink-strong);
+    }
+
+    .epg-msg {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .epg-msg.user {
+      align-items: flex-end;
+    }
+    .epg-msg.assistant {
+      align-items: flex-start;
+    }
+    .epg-msg.user .epg-bubble {
+      max-width: 82%;
+      padding: 9px 14px;
+      border-radius: 16px;
+      background: var(--epg-card);
+      border: 1px solid var(--epg-line);
+      color: var(--epg-ink-strong);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .epg-msg.assistant .epg-bubble {
+      width: 100%;
+      color: var(--epg-ink-strong);
+      word-break: break-word;
+    }
+    .epg-msg.assistant .epg-bubble p {
+      margin: 0 0 10px;
+    }
+    .epg-msg.assistant .epg-bubble p:last-child {
+      margin-bottom: 0;
+    }
+    .epg-msg.assistant .epg-bubble code.epg-inline {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      background: var(--epg-code-bg);
+      border: 1px solid var(--epg-line);
+      padding: 1px 5px;
+      border-radius: 5px;
+    }
+    .epg-code-wrap {
+      margin: 10px 0;
+      border: 1px solid var(--epg-line);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--epg-code-bg);
+    }
+    .epg-code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--epg-line);
+      font-size: 11px;
+      color: var(--epg-ink-subtle);
+      background: var(--epg-card);
+    }
+    .epg-copy-btn {
+      border: none;
+      background: transparent;
+      color: var(--epg-ink-muted);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+    .epg-copy-btn:hover {
+      background: var(--epg-hover);
+      color: var(--epg-ink-strong);
+    }
+    .epg-code-wrap pre {
+      margin: 0;
+      padding: 12px 14px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--epg-ink-strong);
+    }
+    .epg-msg-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--epg-ink-subtle);
+      padding-left: 1px;
+    }
+    .epg-thinking {
+      color: var(--epg-ink-subtle);
+      font-size: 13px;
+      font-style: italic;
+    }
+
+    /* Composer */
+    .epg-composer-wrap {
+      flex-shrink: 0;
+      padding: 8px 18px 14px;
+      background: var(--epg-bg);
+    }
+    .epg-composer {
+      max-width: 760px;
+      margin: 0 auto;
+      border: 1px solid var(--epg-line);
+      border-radius: 18px;
+      background: var(--epg-card);
+      padding: 10px 12px 8px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+      transition: border-color 0.15s;
+    }
+    .epg-composer:focus-within {
+      border-color: var(--epg-accent);
+    }
+    .epg-input {
+      width: 100%;
+      min-height: 40px;
+      max-height: 180px;
+      border: none;
+      background: transparent;
+      color: var(--epg-ink-strong);
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.5;
+      resize: none;
+      outline: none;
+      padding: 2px 4px;
+    }
+    .epg-input::placeholder {
+      color: var(--epg-ink-subtle);
+    }
+    .epg-composer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .epg-params {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11.5px;
+      color: var(--epg-ink-muted);
+    }
+    .epg-param {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .epg-param input[type="range"] {
+      width: 68px;
+      accent-color: var(--epg-accent);
+      cursor: pointer;
+    }
+    .epg-send {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      border: none;
+      background: var(--epg-accent);
+      color: var(--epg-accent-fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .epg-send:hover:not(:disabled) { opacity: 0.9; }
+    .epg-send:disabled { opacity: 0.4; cursor: not-allowed; }
+    .epg-footnote {
+      max-width: 760px;
+      margin: 6px auto 0;
+      text-align: center;
+      font-size: 11px;
+      color: var(--epg-ink-subtle);
+    }
+
+    /* Mobile Drawer */
+    .epg-backdrop {
+      display: none;
+    }
+    @media (max-width: 768px) {
+      .epg-shell {
+        height: calc(100vh - 80px);
+        border-radius: 12px;
+      }
+      .epg-side {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        margin-left: 0 !important;
+        transform: translateX(-100%);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      }
+      .epg-shell.epg-side-mobile-open .epg-side {
+        transform: translateX(0);
+      }
+      .epg-shell.epg-side-mobile-open .epg-backdrop {
+        display: block;
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.35);
+        z-index: 15;
+      }
+      .epg-chat-del { opacity: 0.8; }
+      .epg-head-badge { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="epg-shell" id="epgShell">
+  <div class="epg-backdrop" id="epgBackdrop"></div>
+
+  <!-- Minimal Left Sidebar: local chats only -->
+  <aside class="epg-side" aria-label="Chat history">
+    <div class="epg-brand">
+      <span class="epg-brand-icon" aria-hidden="true"></span>
+      <span>Electron-300M</span>
+    </div>
+
+    <button type="button" class="epg-new-btn" id="epgNewBtn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      <span>New Chat</span>
+    </button>
+
+    <div class="epg-side-label">Local Chats</div>
+    <div class="epg-chat-list" id="epgChatList"></div>
+
+    <div class="epg-side-foot">
+      <div class="epg-status-pill">
+        <span class="epg-dot" id="epgDot"></span>
+        <span id="epgStatusText">Checking Oracle server…</span>
+      </div>
+      <div class="epg-links">
+        <a href="https://ucdreams.com/electron-ai/" target="_blank" rel="noopener">Docs</a>
+        <a href="https://ucdreams.com/electron-ai/harness/" target="_blank" rel="noopener">AI Harness</a>
+        <a href="https://github.com/uchitchakma/electron" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Chat Area -->
+  <section class="epg-main">
+    <header class="epg-topbar">
+      <div class="epg-topbar-left">
+        <button type="button" class="epg-icon-btn" id="epgToggleSide" aria-label="Toggle chats sidebar" title="Toggle sidebar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+        </button>
+        <span class="epg-head-title" id="epgHeadTitle">New Chat</span>
+      </div>
+      <span class="epg-head-badge" id="epgModelBadge">Electron-300M · Stored in browser</span>
+    </header>
+
+    <div class="epg-msgs" id="epgMsgs">
+      <div class="epg-msgs-inner" id="epgMsgsInner">
+        <div class="epg-empty" id="epgEmpty">
+          <div class="epg-empty-logo" aria-hidden="true"></div>
+          <h2>Electron-300M Playground</h2>
+          <p>304M parameters · trained from scratch · live on Oracle Cloud CPU. Your chats stay saved locally in this browser.</p>
+          <div class="epg-chips">
+            <button type="button" class="epg-chip" data-prompt="Who are you?">Who are you?</button>
+            <button type="button" class="epg-chip" data-prompt="Write a Python function to check if a number is prime.">Prime check in Python</button>
+            <button type="button" class="epg-chip" data-prompt="What is 15% of 200?">15% of 200</button>
+            <button type="button" class="epg-chip" data-prompt="Write HTML and CSS for a clean button.">HTML button</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="epg-composer-wrap">
+      <form class="epg-composer" id="epgForm">
+        <textarea class="epg-input" id="epgInput" rows="1" placeholder="Ask Electron-300M anything…" aria-label="Message Electron-300M"></textarea>
+        <div class="epg-composer-bar">
+          <div class="epg-params">
+            <label class="epg-param">
+              <span>Temp</span>
+              <input type="range" id="epgTemp" min="0" max="1.2" step="0.05" value="0.6">
+              <span id="epgTempVal">0.6</span>
+            </label>
+            <label class="epg-param">
+              <span>Max</span>
+              <input type="range" id="epgMaxTok" min="64" max="1024" step="64" value="512">
+              <span id="epgMaxTokVal">512</span>
+            </label>
+          </div>
+          <button type="submit" class="epg-send" id="epgSend" aria-label="Send message">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+          </button>
+        </div>
+      </form>
+      <div class="epg-footnote">Chats are stored locally in your browser via <code>localStorage</code>. No account required.</div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const API = "https://captionator.ucdreams.com/electron-api";
+  const STORAGE_KEY = "epg_harness_chats_v1";
+  const ACTIVE_KEY = "epg_harness_active_chat_v1";
+
+  const shellEl = document.getElementById("epgShell");
+  const backdropEl = document.getElementById("epgBackdrop");
+  const toggleSideEl = document.getElementById("epgToggleSide");
+  const newBtnEl = document.getElementById("epgNewBtn");
+  const chatListEl = document.getElementById("epgChatList");
+  const headTitleEl = document.getElementById("epgHeadTitle");
+  const msgsEl = document.getElementById("epgMsgs");
+  const msgsInnerEl = document.getElementById("epgMsgsInner");
+  const emptyEl = document.getElementById("epgEmpty");
+  const formEl = document.getElementById("epgForm");
+  const inputEl = document.getElementById("epgInput");
+  const sendEl = document.getElementById("epgSend");
+  const dotEl = document.getElementById("epgDot");
+  const statusTextEl = document.getElementById("epgStatusText");
+  const tempEl = document.getElementById("epgTemp");
+  const tempValEl = document.getElementById("epgTempVal");
+  const maxTokEl = document.getElementById("epgMaxTok");
+  const maxTokValEl = document.getElementById("epgMaxTokVal");
+
+  let busy = false;
+  let chats = loadChats();
+  let activeId = localStorage.getItem(ACTIVE_KEY) || (chats[0] && chats[0].id) || null;
+  if (activeId && !chats.some((c) => c.id === activeId)) {
+    activeId = (chats[0] && chats[0].id) || null;
+  }
+
+  function uid() {
+    return "c_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+  }
+  function loadChats() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  function saveChats() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(chats.slice(0, 50)));
+      if (activeId) localStorage.setItem(ACTIVE_KEY, activeId);
+    } catch {
+      // ignore quota errors
+    }
+  }
+  function getActiveChat() {
+    return chats.find((c) => c.id === activeId) || null;
+  }
+  function createChat(firstText) {
+    const title = firstText
+      ? firstText.trim().replace(/\s+/g, " ").slice(0, 38) + (firstText.trim().length > 38 ? "…" : "")
+      : "New Chat";
+    const chat = { id: uid(), title, messages: [], updatedAt: Date.now() };
+    chats.unshift(chat);
+    activeId = chat.id;
+    saveChats();
+    return chat;
+  }
+
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderMarkdown(text) {
+    // Split fenced code blocks ```lang\n...\n```
+    const parts = [];
+    const re = /```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```/g;
+    let last = 0;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > last) parts.push({ type: "text", val: text.slice(last, m.index) });
+      parts.push({ type: "code", lang: m[1] || "code", val: m[2] });
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) parts.push({ type: "text", val: text.slice(last) });
+
+    const frag = document.createDocumentFragment();
+    parts.forEach((part) => {
+      if (part.type === "code") {
+        const wrap = document.createElement("div");
+        wrap.className = "epg-code-wrap";
+        const head = document.createElement("div");
+        head.className = "epg-code-head";
+        const lang = document.createElement("span");
+        lang.textContent = part.lang;
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "epg-copy-btn";
+        copyBtn.textContent = "Copy";
+        copyBtn.addEventListener("click", () => {
+          navigator.clipboard?.writeText(part.val).then(() => {
+            copyBtn.textContent = "Copied!";
+            setTimeout(() => { copyBtn.textContent = "Copy"; }, 1400);
+          });
+        });
+        head.appendChild(lang);
+        head.appendChild(copyBtn);
+        const pre = document.createElement("pre");
+        pre.textContent = part.val.replace(/\n$/, "");
+        wrap.appendChild(head);
+        wrap.appendChild(pre);
+        frag.appendChild(wrap);
+      } else {
+        const paras = part.val.split(/\n{2,}/).filter((p) => p.trim().length > 0);
+        paras.forEach((p) => {
+          const el = document.createElement("p");
+          el.innerHTML = escHtml(p)
+            .replace(/`([^`\n]+)`/g, '<code class="epg-inline">$1</code>')
+            .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+            .replace(/\n/g, "<br>");
+          frag.appendChild(el);
+        });
+      }
+    });
+    return frag;
+  }
+
+  function renderSidebar() {
+    chatListEl.innerHTML = "";
+    if (chats.length === 0) {
+      const none = document.createElement("div");
+      none.style.cssText = "padding:10px 8px;font-size:12px;color:var(--epg-ink-subtle);";
+      none.textContent = "No saved chats yet";
+      chatListEl.appendChild(none);
+      return;
+    }
+    chats.forEach((c) => {
+      const row = document.createElement("div");
+      row.className = "epg-chat-item" + (c.id === activeId ? " active" : "");
+      const title = document.createElement("span");
+      title.className = "epg-chat-title";
+      title.textContent = c.title || "New Chat";
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "epg-chat-del";
+      del.title = "Delete chat";
+      del.setAttribute("aria-label", "Delete chat");
+      del.textContent = "×";
+      del.addEventListener("click", (e) => {
+        e.stopPropagation();
+        chats = chats.filter((x) => x.id !== c.id);
+        if (activeId === c.id) activeId = (chats[0] && chats[0].id) || null;
+        saveChats();
+        renderSidebar();
+        renderMessages();
+      });
+      row.addEventListener("click", () => {
+        activeId = c.id;
+        saveChats();
+        shellEl.classList.remove("epg-side-mobile-open");
+        renderSidebar();
+        renderMessages();
+      });
+      row.appendChild(title);
+      row.appendChild(del);
+      chatListEl.appendChild(row);
+    });
+  }
+
+  function scrollBottom() {
+    requestAnimationFrame(() => {
+      msgsEl.scrollTop = msgsEl.scrollHeight;
+    });
+  }
+
+  function renderMessages() {
+    const chat = getActiveChat();
+    headTitleEl.textContent = chat ? chat.title : "New Chat";
+    msgsInnerEl.querySelectorAll(".epg-msg").forEach((el) => el.remove());
+    if (!chat || chat.messages.length === 0) {
+      emptyEl.style.display = "block";
+      return;
+    }
+    emptyEl.style.display = "none";
+    chat.messages.forEach((msg) => appendMessageNode(msg.role, msg.content, msg.meta));
+    scrollBottom();
+  }
+
+  function appendMessageNode(role, text, meta, isPending) {
+    emptyEl.style.display = "none";
+    const wrap = document.createElement("div");
+    wrap.className = "epg-msg " + role;
+    const bubble = document.createElement("div");
+    bubble.className = "epg-bubble";
+    if (isPending) {
+      bubble.innerHTML = '<span class="epg-thinking">Thinking on Oracle CPU…</span>';
+    } else if (role === "assistant") {
+      bubble.appendChild(renderMarkdown(text));
+    } else {
+      bubble.textContent = text;
+    }
+    wrap.appendChild(bubble);
+
+    if (role === "assistant" && !isPending) {
+      const m = document.createElement("div");
+      m.className = "epg-msg-meta";
+      if (meta) {
+        const span = document.createElement("span");
+        span.textContent = meta;
+        m.appendChild(span);
+      }
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "epg-copy-btn";
+      copy.textContent = "Copy";
+      copy.addEventListener("click", () => {
+        navigator.clipboard?.writeText(text).then(() => {
+          copy.textContent = "Copied!";
+          setTimeout(() => { copy.textContent = "Copy"; }, 1400);
+        });
+      });
+      m.appendChild(copy);
+      wrap.appendChild(m);
+    }
+
+    msgsInnerEl.appendChild(wrap);
+    scrollBottom();
+    return { wrap, bubble };
+  }
+
+  function autoResize() {
+    inputEl.style.height = "auto";
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 180) + "px";
+  }
+
+  async function checkHealth() {
+    try {
+      const res = await fetch(API + "/health", { method: "GET" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      dotEl.className = "epg-dot online";
+      statusTextEl.textContent = (data.model || "Electron-300M") + " Online";
+    } catch {
+      dotEl.className = "epg-dot offline";
+      statusTextEl.textContent = "Model Offline";
+    }
+  }
+
+  async function sendText(rawText) {
+    const text = (rawText || "").trim();
+    if (!text || busy) return;
+    busy = true;
+    sendEl.disabled = true;
+    inputEl.value = "";
+    autoResize();
+
+    let chat = getActiveChat();
+    if (!chat) chat = createChat(text);
+    else if (chat.messages.length === 0) {
+      chat.title = text.replace(/\s+/g, " ").slice(0, 38) + (text.length > 38 ? "…" : "");
+    }
+    chat.messages.push({ role: "user", content: text });
+    chat.updatedAt = Date.now();
+    // Move active chat to top
+    chats = [chat, ...chats.filter((x) => x.id !== chat.id)];
+    saveChats();
+    renderSidebar();
+    headTitleEl.textContent = chat.title;
+
+    appendMessageNode("user", text);
+    const pending = appendMessageNode("assistant", "", "", true);
+
+    try {
+      const apiMessages = chat.messages.slice(-8).map((m) => ({ role: m.role, content: m.content }));
+      const res = await fetch(API + "/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: apiMessages,
+          temperature: parseFloat(tempEl.value),
+          max_new_tokens: parseInt(maxTokEl.value, 10),
+        }),
+      });
+      const data = await res.json();
+      const reply = res.ok
+        ? data.reply || "(empty response)"
+        : data.message || "Server error (" + res.status + "). Please try again.";
+      const meta = res.ok
+        ? (data.tokens || 0) + " tokens · " + (data.elapsed_s || 0) + "s · " + (data.tok_per_s || 0) + " tok/s"
+        : "";
+      chat.messages.push({ role: "assistant", content: reply, meta });
+      chat.updatedAt = Date.now();
+      saveChats();
+
+      pending.wrap.remove();
+      appendMessageNode("assistant", reply, meta, false);
+    } catch {
+      const errMsg = "Could not reach the Oracle model server right now. Please try again in a moment.";
+      chat.messages.push({ role: "assistant", content: errMsg, meta: "" });
+      saveChats();
+      pending.wrap.remove();
+      appendMessageNode("assistant", errMsg, "", false);
+    } finally {
+      busy = false;
+      sendEl.disabled = false;
+      inputEl.focus();
+    }
+  }
+
+  tempEl.addEventListener("input", () => { tempValEl.textContent = tempEl.value; });
+  maxTokEl.addEventListener("input", () => { maxTokValEl.textContent = maxTokEl.value; });
+  inputEl.addEventListener("input", autoResize);
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendText(inputEl.value);
+    }
+  });
+  formEl.addEventListener("submit", (e) => {
+    e.preventDefault();
+    sendText(inputEl.value);
+  });
+  newBtnEl.addEventListener("click", () => {
+    createChat("");
+    shellEl.classList.remove("epg-side-mobile-open");
+    renderSidebar();
+    renderMessages();
+    inputEl.focus();
+  });
+  toggleSideEl.addEventListener("click", () => {
+    if (window.innerWidth <= 768) {
+      shellEl.classList.toggle("epg-side-mobile-open");
+    } else {
+      shellEl.classList.toggle("epg-side-closed");
+    }
+  });
+  backdropEl.addEventListener("click", () => {
+    shellEl.classList.remove("epg-side-mobile-open");
+  });
+  document.querySelectorAll(".epg-chip").forEach((btn) => {
+    btn.addEventListener("click", () => sendText(btn.getAttribute("data-prompt") || ""));
+  });
+
+  renderSidebar();
+  renderMessages();
+  checkHealth();
+})();
+</script>
+</body>
+</html>
