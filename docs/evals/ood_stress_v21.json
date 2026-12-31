@@ -1,0 +1,69 @@
+{
+  "model": "/Users/uchitchakma/Documents/ProgrammingProjects/Electron AI Harness/models/electron-ai-300m.gguf",
+  "score": "2/10",
+  "passed": 2,
+  "total": 10,
+  "elapsed_s": 28.9,
+  "results": [
+    {
+      "id": "ood_two_files_delete_one",
+      "passed": false,
+      "tools": [],
+      "reply": "```javascript\n// Create a folder with two files: /var/folders/5c/8sswxns95_5ghzgqst4g076r0000gn/T/tmpfic4w0al/alpha_keep.md\n```"
+    },
+    {
+      "id": "ood_python_count_vowels",
+      "passed": false,
+      "tools": [],
+      "reply": "```python\nimport re\n\ndef count_vowels(text):\n    vowels = re.findall(r'\\w+', text)\n    return len(vowels)\n```"
+    },
+    {
+      "id": "ood_debug_factorial",
+      "passed": false,
+      "tools": [],
+      "reply": "```python\nimport re\nimport os.path\n\ndef fix_printable(file_path):\n    with open(file_path, 'r') as file:\n        content = file.read()\n        file.close()\n    "
+    },
+    {
+      "id": "ood_portfolio_website",
+      "passed": false,
+      "tools": [],
+      "reply": "```html\n<!DOCTYPE html>\n<html>\n<head><style>\nbody { display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }\nbutton { background"
+    },
+    {
+      "id": "ood_shell_csv_linecount",
+      "passed": false,
+      "tools": [],
+      "reply": "```csv\n.csv   count  lines\n- file ...\n```"
+    },
+    {
+      "id": "ood_unseen_skill_txt",
+      "passed": false,
+      "tools": [],
+      "reply": "```javascript\nconst { exec } = require('executor');\nconst { exec } = require('process');\n\nconst { exec } = require('process_command');\nconst { exec } = require("
+    },
+    {
+      "id": "ood_ssh_port_forward",
+      "passed": false,
+      "tools": [],
+      "reply": "```bash\nsudo systemctl status myapp\nsudo systemctl restart myapp\nsudo systemctl enable myapp\nsudo journalctl -u myapp -n 100 --no-pager\n```"
+    },
+    {
+      "id": "ood_js_reverse_words",
+      "passed": false,
+      "tools": [],
+      "reply": "```javascript\nfunction reverseWords(str) {\n  let reversedStr = '';\n  for (let i = 0; i < str.length; i++) {\n    reversedStr += str[i];\n  }\n  return reversedStr;"
+    },
+    {
+      "id": "ood_hinglish_chat_noleak",
+      "passed": true,
+      "tools": [],
+      "reply": "Bahut dhanyavaad."
+    },
+    {
+      "id": "ood_factual_tokyo",
+      "passed": true,
+      "tools": [],
+      "reply": "The capital of Japan is Tokyo."
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "model": "/Users/uchitchakma/electron_backups/sft-v22/electron-300m-sft-v22-Q8_0.gguf",
+  "score": "1/10",
+  "passed": 1,
+  "total": 10,
+  "elapsed_s": 105.2,
+  "results": [
+    {
+      "id": "ood_two_files_delete_one",
+      "passed": true,
+      "tools": [
+        "write_file",
+        "read_file",
+        "delete_file"
+      ],
+      "reply": "Done \u2014 created `/var/folders/5c/8sswxns95_5ghzgqst4g076r0000gn/T/tmpoe13gjy6/beta_drop.md`, verified its contents (`ERROR: /var/folders/5c/8sswxns95_5ghzgqst4g0"
+    },
+    {
+      "id": "ood_python_count_vowels",
+      "passed": false,
+      "tools": [
+        "write_file",
+        "run_command"
+      ],
+      "reply": "Created `scripts/vendor/sum/vowels.py` and verified `python3 scripts/vendor/sum/vowels.py` outputs:\n```\n6\n```"
+    },
+    {
+      "id": "ood_debug_factorial",
+      "passed": false,
+      "tools": [
+        "read_file",
+        "edit_file",
+        "run_command"
+      ],
+      "reply": "`factorial` is a function that takes a number and returns its product. It accepts two arguments: the number to be multiplied by itself (`n`) and the product as "
+    },
+    {
+      "id": "ood_portfolio_website",
+      "passed": false,
+      "tools": [
+        "write_file"
+      ],
+      "reply": "Created `index.html` (linked to `style.css`) with the **Uchit Dev** heading and button."
+    },
+    {
+      "id": "ood_shell_csv_linecount",
+      "passed": false,
+      "tools": [],
+      "reply": "```bash\nfind . -name '*.csv' -exec du -h {} \\; | wc -l\n```"
+    },
+    {
+      "id": "ood_unseen_skill_txt",
+      "passed": false,
+      "tools": [
+        "write_file",
+        "edit_file",
+        "read_file",
+        "edit_file",
+        "read_file",
+        "edit_file"
+      ],
+      "reply": "Edited env.sh (1 replacement)"
+    },
+    {
+      "id": "ood_ssh_port_forward",
+      "passed": false,
+      "tools": [],
+      "reply": "```bash\nssh -i ~/.ssh/hostname -p 198.51.100.7 localhost:5432\n```"
+    },
+    {
+      "id": "ood_js_reverse_words",
+      "passed": false,
+      "tools": [],
+      "reply": "```javascript\nfunction reverseWords(str) {\n  return word.replace(/[\\w\\-]+/g, function(match) {\n    return match.replace(/[\\w\\-]+/g, function(match) {\n      retu"
+    },
+    {
+      "id": "ood_hinglish_chat_noleak",
+      "passed": false,
+      "tools": [
+        "delete_file"
+      ],
+      "reply": "`/Users/uchitchakma/Desktop/test.txt` does not match any files in the current directory."
+    },
+    {
+      "id": "ood_factual_tokyo",
+      "passed": false,
+      "tools": [],
+      "reply": "I don't know \u2014 I don't have access to private passwords or personal networks."
+    }
+  ]
+}
