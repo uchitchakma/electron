@@ -92,9 +92,8 @@ def stream_source(key: str, dataset_id: str, config: str | None, skip_docs: int)
         kwargs["name"] = config
     ds = load_dataset(dataset_id, **kwargs)
     if skip_docs > 0:
-        # Use HF shuffle(buffer_size=10_000, seed=606) for fast non-overlapping fresh stream
-        # rather than linearly iterating 600k skipped rows over HTTP!
-        ds = ds.shuffle(seed=606, buffer_size=5_000)
+        # Shard-level shuffle gives fresh parquet files with minimal RAM (buffer_size=64, NOT 5000)
+        ds = ds.shuffle(seed=606, buffer_size=64)
     for row in ds:
         txt = _extract_text(key, row)
         if txt and _is_clean(txt):
@@ -148,7 +147,8 @@ def _run_phase(
         if digest in seen:
             stats[key]["skipped_duplicate"] += 1
             continue
-        seen.add(digest)
+        if len(seen) < 1_500_000:
+            seen.add(digest)
 
         ids = tok.encode(text)
         if len(ids) < min_doc_tokens:
