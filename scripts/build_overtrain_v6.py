@@ -51,8 +51,8 @@ SOURCES: list[tuple[str, str, str | None, bool, float]] = [
     ("code_290k", "ajibawa-2023/Code-290k-ShareGPT", None, False, 0.08),
     ("codefeedback", "m-a-p/CodeFeedback-Filtered-Instruction", None, False, 0.06),
     ("webinstruct", "TIGER-Lab/WebInstructSub", None, False, 0.06),
-    ("fineweb_edu", "HuggingFaceTB/smollm-corpus", "fineweb-edu-dedup", True, 0.07),
-    ("cosmopedia_v2", "HuggingFaceTB/smollm-corpus", "cosmopedia-v2", True, 0.05),
+    ("fineweb_edu", "HuggingFaceTB/smollm-corpus", "fineweb-edu-dedup", False, 0.07),
+    ("cosmopedia_v2", "HuggingFaceTB/smollm-corpus", "cosmopedia-v2", False, 0.05),
 ]
 SOURCE_MAP = {s[0]: s for s in SOURCES}
 
