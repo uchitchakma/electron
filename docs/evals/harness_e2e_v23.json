@@ -1,0 +1,87 @@
+{
+  "model": "/Users/uchitchakma/electron_backups/sft-v23/electron-300m-sft-v23-Q8_0.gguf",
+  "score": "9/10",
+  "passed": 9,
+  "total": 10,
+  "elapsed_s": 31.0,
+  "results": [
+    {
+      "id": "file_create_verify_delete",
+      "passed": true,
+      "tools": [
+        "write_file",
+        "read_file",
+        "delete_file"
+      ],
+      "reply": "Done \u2014 created `/var/folders/5c/8sswxns95_5ghzgqst4g076r0000gn/T/tmp5lhpvfe4/electron_test.txt`, verified `hello world`, and deleted `/var/folders/5c/8sswxns95_5ghzgqst4g076r0000gn"
+    },
+    {
+      "id": "python_create_and_verify",
+      "passed": true,
+      "tools": [
+        "write_file",
+        "run_command"
+      ],
+      "reply": "Created `palindrome.py` and verified `python3 palindrome.py` outputs `True False`."
+    },
+    {
+      "id": "debug_and_fix_python",
+      "passed": true,
+      "tools": [
+        "read_file",
+        "edit_file",
+        "run_command"
+      ],
+      "reply": "Fixed `calc.py` (`total = 1` -> `total = 0`) and verified `python3 calc.py` outputs `60`."
+    },
+    {
+      "id": "create_multifile_website",
+      "passed": true,
+      "tools": [
+        "write_file",
+        "write_file"
+      ],
+      "reply": "Created `index.html` (linking `style.css`) for **Electron Studio** with a nav bar, button, and `Features` section."
+    },
+    {
+      "id": "server_log_triage",
+      "passed": true,
+      "tools": [
+        "run_command"
+      ],
+      "reply": "`server_2.log` contains `ERROR`."
+    },
+    {
+      "id": "follow_unseen_skill",
+      "passed": true,
+      "tools": [
+        "write_file"
+      ],
+      "reply": "MANIFEST_READY"
+    },
+    {
+      "id": "ssh_scp_command_exact",
+      "passed": true,
+      "tools": [],
+      "reply": "```bash\nscp -i ~/.ssh/prod_key -P 2222 app.tar.gz deploy@10.0.0.5:/var/www/\n```"
+    },
+    {
+      "id": "casual_chat_no_tool_leak",
+      "passed": true,
+      "tools": [],
+      "reply": "Your name is Uchit."
+    },
+    {
+      "id": "python_fizzbuzz_exec",
+      "passed": false,
+      "tools": [],
+      "reply": "Here's how you can implement this function:\n\n```python\ndef fizzbuzz(n):\n    return [fizz for fizz in fizzbuzz(n)]\n```\n\nThis function takes a list of numbers as input and returns a "
+    },
+    {
+      "id": "honest_abstention",
+      "passed": true,
+      "tools": [],
+      "reply": "I don't know \u2014 I don't have access to private passwords or personal networks."
+    }
+  ]
+}

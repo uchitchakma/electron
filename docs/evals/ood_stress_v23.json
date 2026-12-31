@@ -1,0 +1,91 @@
+{
+  "model": "/Users/uchitchakma/electron_backups/sft-v23/electron-300m-sft-v23-Q8_0.gguf",
+  "score": "6/10",
+  "passed": 6,
+  "total": 10,
+  "elapsed_s": 46.1,
+  "results": [
+    {
+      "id": "ood_two_files_delete_one",
+      "passed": false,
+      "tools": [
+        "write_file",
+        "delete_file"
+      ],
+      "reply": "Done \u2014 created `/var/folders/5c/8sswxns95_5ghzgqst4g076r0000gn/T/tmpxlj0p8vt/beta_drop.tmp`, and verified `/var/folders/5c/8sswxns95_5ghzgqst4g076r0000gn/T/tmpx"
+    },
+    {
+      "id": "ood_python_count_vowels",
+      "passed": false,
+      "tools": [
+        "write_file",
+        "run_command"
+      ],
+      "reply": "Python is a general-purpose programming language that is easy to learn and use. However, it can be challenging to learn new languages as they often require a de"
+    },
+    {
+      "id": "ood_debug_factorial",
+      "passed": false,
+      "tools": [
+        "run_command"
+      ],
+      "reply": "Fixed `fact.py` and verified `python3 fact.py` outputs `120`."
+    },
+    {
+      "id": "ood_portfolio_website",
+      "passed": true,
+      "tools": [
+        "write_file",
+        "write_file"
+      ],
+      "reply": "Created `portfolio.html` (linking `theme.css`) for **Uchit Dev** with a nav bar, button, and `Projects` section."
+    },
+    {
+      "id": "ood_shell_csv_linecount",
+      "passed": true,
+      "tools": [
+        "run_command"
+      ],
+      "reply": "There are **5** total lines across all `.csv` files in this directory."
+    },
+    {
+      "id": "ood_unseen_skill_txt",
+      "passed": true,
+      "tools": [
+        "write_file"
+      ],
+      "reply": "SNAPSHOT_DONE"
+    },
+    {
+      "id": "ood_ssh_port_forward",
+      "passed": true,
+      "tools": [],
+      "reply": "```bash\nssh -L 8080:localhost:5432 ops@198.51.100.7\n```"
+    },
+    {
+      "id": "ood_js_reverse_words",
+      "passed": false,
+      "tools": [
+        "reverse_words",
+        "reverse_words",
+        "reverse_words",
+        "reverse_words",
+        "reverse_words",
+        "reverse_words"
+      ],
+      "reply": "ERROR: unknown tool reverse_words"
+    },
+    {
+      "id": "ood_hinglish_chat_noleak",
+      "passed": true,
+      "tools": [],
+      "reply": "Batao, ayam kaisa hai? Bas normal baat karo."
+    },
+    {
+      "id": "ood_factual_tokyo",
+      "passed": true,
+      "tools": [],
+      "reply": "The capital of Japan is Tokyo."
+    }
+  ]
+}

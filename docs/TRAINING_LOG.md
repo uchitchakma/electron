@@ -508,6 +508,36 @@ V20 result: trained 200 steps from v18 (val 0.2568), eval ~24/41 + Hindi ~4/15 =
 | Eval | Local Q8_0 GGUF (sha256 ac63c37a137d50f652ce806fb0d7583d05b2e6d54c2d48bf879ef89a674dcc25), 80 prompts: original **~32/41** (v18 26.0), Hindi **~14/15** (v18 10.5), combined **~46/56** (v18 36.5); abstention 10/12, known contrast 5/6, greeting 5/6. Weak: 17x24, 240/6, grammar, haiku/one-word instruction, second-largest/bug-fix code, long-form length, Hindi recall/name slips. Report docs/evals/EXPANDED_EVAL_V21_REPORT.md |
 | Gate/deploy | Gate PASSED -> DEPLOYED final750 everywhere (Oracle/playground/website/harness/GGUF/Kaggle/GitHub/Mac), v18 rollback kept. Final fp16 sha256 a6d69e5f1225be1b63213565160548a15eb024f7e068a8a964ebf1bbc03fb7dc |
 
+## Overtrain v5 — Focused +1.00B Code/Web/DevOps Corpus at `seq_len: 2048` (2026-12-30 → 2026-12-31)
+
+| | |
+|---|---|
+| Base | `runs/electron-300m-overtrain-v4/best.pt` (`4.36B` → **`5.36B` total base tokens**, `~17.6×` params) |
+| Corpus | `scripts/build_overtrain_v5.py` (`1,000.0M` train + `20.0M` val across 13 ungated sources, minified JS/CSS filtered out): `opencoder_web` `296.9M` (29.1%), `stackexchange` `205.1M` (20.1%), `python_clean` `205.1M` (20.1%), clean multi-lang Stack `127.3M` (12.5%: HTML 27.4M, CSS 24.6M, SQL 17.1M, TS 15.0M, PHP 14.3M, JS 13.4M, Shell 8.8M, Dockerfile 6.8M), `fineweb_edu` `103.1M` (10.1%), `cosmopedia_v2` `82.7M` (8.1%) |
+| Settings | `configs/electron-300m-overtrain-v5.json`: `seq_len 2048`, batch `4×8 = 65,536` tok/step, `15,260` steps (`1,000.1M` tok), `lr 6e-5` cosine, warmup `250`, GCP 1× NVIDIA L4 (`27h 31m`, `10.2k tok/s`, peak `20.24 GB`) |
+| Val curve | **15/15 monotonic improvements:** `1.9441` (1k) -> `1.9062` (2k) -> `1.8835` (3k) -> `1.8689` (4k) -> `1.8523` (5k) -> `1.8413` (6k) -> `1.8333` (7k) -> `1.8239` (8k) -> `1.8173` (9k) -> `1.8083` (10k) -> `1.8032` (11k) -> `1.7976` (12k) -> `1.7949` (13k) -> `1.7908` (14k) -> **`1.7896` (`ppl 5.99`, 15k `best.pt`)** |
+| Backup | 25/25 hourly + final Kaggle backups -> `chakmauchit/electron-ckpt-300m-overtrain-v5` |
+
+## SFT v22 — First Agentic SFT on `overtrain-v5`, HELD (OOD Overfit Caught, 2026-12-31)
+
+| | |
+|---|---|
+| Base | `runs/electron-300m-overtrain-v5/final.pt` (fresh) |
+| Data | `scripts/build_sft_agent_v22.py`: `30,400` train (`10.62M` tok), `1,000` val (`0.34M` tok); `11,400` procedural Harness trajectories + Magicoder + `self-oss-instruct` + `nl2bash` |
+| Settings | `configs/electron-300m-sft-v22.json`: `650` steps (~4 epochs, `78.2 min` on L4), best `val_loss 0.5032` (`ppl 1.65`, step 585) |
+| Eval | E2E Harness Benchmark jumped **`2/10` (`v21`) -> `10/10` (`v22`)**, **HOWEVER** our 100% unseen OOD stress test (`scripts/eval_unseen_stress.py`) scored **`1/10`** (`v21: 2/10`) due to over-repeated procedural filenames (`index.html`, `test.txt`) and zero general factual Q&A (false abstention on `"capital of Japan"`). **Decision: HELD — not deployed.** Kaggle backup preserved at `chakmauchit/electron-sft-300m-v22`. |
+
+## SFT v23 — OOD-Generalized Agentic SFT on `overtrain-v5`, DEPLOYED (2026-12-31)
+
+| | |
+|---|---|
+| Base | `runs/electron-300m-overtrain-v5/final.pt` (fresh, `5.36B` base) |
+| Data | `scripts/build_sft_agent_v23.py`: **`45,113` train (`19.99M` tok) + `1,195` val (`0.53M` tok)**: `10,000` `smoltalk/apigen-80k` converted 1:1 to `<tool>{"name":...,"args":{...}}</tool>`, `6,000` `smoltalk/systemchats-30k` (`[system]` rule following), `7,000` Magicoder + `7,000` `self-oss-instruct`, `4,000` `nl2bash`, `8,000` email-filtered `openhermes-100k`, and `4,500` dynamic-filename Harness trajectories (file ops, Python debug/syntax-fix, multi-file websites, SSH/SCP/SFTP/rsync/port-forwarding, shell/CSV/log triage, randomized unseen skills, Hindi/Hinglish, 4:1 balanced known-facts vs abstention) |
+| Settings | `configs/electron-300m-sft-v23.json`: `600` steps (`1.97` epochs, `lr 1.8e-5` cosine, `seq_len 2048`, `~72 min` on L4) |
+| Val curve | **10/10 monotonic improvements (zero overfit):** `1.1722` (60) -> `1.1302` (120) -> `1.1101` (180) -> `1.0963` (240) -> `1.0895` (300) -> `1.0809` (360) -> `1.0774` (420) -> `1.0747` (480) -> `1.0738` (540) -> **`1.0728` (`ppl 2.92`, step 600 `best.pt`)** |
+| Real-World Eval | **E2E Harness (`scripts/eval_harness_e2e.py`):** **`9/10`** (vs `v21` `2/10`) · **100% Unseen OOD Stress (`scripts/eval_unseen_stress.py`):** **`6/10`** (vs `v21` `2/10`, `v22` `1/10`) · **Combined: `15/20` (`75%` vs `v21` `4/20` `20%`)**. Passed unseen `portfolio.html` + `theme.css` build, unseen `.csv` shell line-count, unseen `.txt` `[skill]` execution, unseen `ssh -L` port-forwarding, Hinglish chat (zero tool leak), and factual Tokyo Q&A. Honest remaining flaw: `apigen-80k` occasionally triggers invented tool names (e.g. `reverse_words`) on standalone `"Write a function..."` prompts — targeted for `overtrain-v6` + `SFT v24`. Reports: `docs/evals/harness_e2e_v23.json`, `docs/evals/ood_stress_v23.json`. |
+| Gate/deploy | **Gate PASSED -> DEPLOYED everywhere** (UCDREAMS Server API, Playground, `/Applications/Electron AI Harness.app`, Kaggle `chakmauchit/electron-sft-300m-v23`, GitHub). `v21` rollback preserved. |
+
 ## Where the records live
 
 | Record | Location |
