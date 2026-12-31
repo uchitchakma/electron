@@ -201,6 +201,8 @@ class BPETokenizer:
     def _encode_plain(self, text: str) -> list[int]:
         out: list[int] = []
         cache = self._cache
+        if len(cache) >= 250_000:
+            cache.clear()
         for m in WORD_RE.finditer(text):
             word = m.group()
             cached = cache.get(word)
