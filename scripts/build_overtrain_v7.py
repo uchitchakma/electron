@@ -42,8 +42,10 @@ SOURCES: list[tuple[str, str, str | None, bool, float]] = [
     ("stack_js", "bigcode/the-stack-smol-xl", "data/javascript", True, 0.04),
     ("stack_ts_sh", "bigcode/the-stack-smol-xl", "data/typescript", True, 0.04),
     ("webinstruct", "TIGER-Lab/WebInstructSub", None, True, 0.06),
-    ("fineweb_edu", "HuggingFaceTB/smollm-corpus", "fineweb-edu-dedup", True, 0.09),
-    ("cosmopedia_v2", "HuggingFaceTB/smollm-corpus", "cosmopedia-v2", True, 0.07),
+    # smollm-corpus has 234 huge Parquet shards; avoid .shuffle() (which spikes PyArrow >15GiB)
+    # and skip sequentially past v5/v6 docs instead (<2 GiB RAM).
+    ("fineweb_edu", "HuggingFaceTB/smollm-corpus", "fineweb-edu-dedup", False, 0.09),
+    ("cosmopedia_v2", "HuggingFaceTB/smollm-corpus", "cosmopedia-v2", False, 0.07),
 ]
 SOURCE_MAP = {s[0]: s for s in SOURCES}
 
@@ -91,6 +93,9 @@ def stream_source(key: str, dataset_id: str, config: str | None, use_shuffle: bo
     ds = load_dataset(dataset_id, **kwargs)
     if use_shuffle:
         ds = ds.shuffle(seed=707, buffer_size=4)
+    elif key in ("fineweb_edu", "cosmopedia_v2"):
+        # Skip past early docs already seen in v5 while keeping streaming strictly sequential
+        ds = ds.skip(250_000)
     for row in ds:
         txt = _extract_text(key, row)
         if txt and _is_clean(txt):
