@@ -75,6 +75,11 @@ def _is_clean(text: str) -> bool:
 
 
 def stream_source(key: str, dataset_id: str, config: str | None, use_shuffle: bool) -> Iterator[str]:
+    try:
+        import pyarrow as pa
+        pa.set_memory_pool(pa.system_memory_pool())
+    except Exception:
+        pass
     from datasets import load_dataset
 
     kwargs: dict[str, Any] = {"split": "train", "streaming": True}
@@ -85,7 +90,7 @@ def stream_source(key: str, dataset_id: str, config: str | None, use_shuffle: bo
             kwargs["name"] = config
     ds = load_dataset(dataset_id, **kwargs)
     if use_shuffle:
-        ds = ds.shuffle(seed=707, buffer_size=32)
+        ds = ds.shuffle(seed=707, buffer_size=4)
     for row in ds:
         txt = _extract_text(key, row)
         if txt and _is_clean(txt):
