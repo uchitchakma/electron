@@ -1,0 +1,87 @@
+{
+  "model": "/Users/uchitchakma/electron_backups/sft-v24/electron-300m-sft-v24-Q8_0.gguf",
+  "score": "7/10",
+  "passed": 7,
+  "total": 10,
+  "elapsed_s": 20.0,
+  "results": [
+    {
+      "id": "ood_two_files_delete_one",
+      "passed": false,
+      "tools": [
+        "write_file",
+        "write_file",
+        "delete_file"
+      ],
+      "reply": "Created `/var/folders/5c/8sswxns95_5ghzgqst4g076r0000gn/T/tmpnzz6gi_o/beta_drop.tmp`"
+    },
+    {
+      "id": "ood_python_count_vowels",
+      "passed": false,
+      "tools": [
+        "write_file",
+        "run_command"
+      ],
+      "reply": "Created `vowels.py` and verified `python3 vowels.py` outputs `7`."
+    },
+    {
+      "id": "ood_debug_factorial",
+      "passed": true,
+      "tools": [
+        "read_file",
+        "edit_file",
+        "run_command"
+      ],
+      "reply": "Fixed `fact.py` (`res = 0` -> `res = 1`) and verified `python3 fact.py` outputs `120`."
+    },
+    {
+      "id": "ood_portfolio_website",
+      "passed": true,
+      "tools": [
+        "write_file",
+        "write_file"
+      ],
+      "reply": "Created `portfolio.html` (linking `theme.css`) for **Uchit Dev** with a nav bar, button, and `Projects` section."
+    },
+    {
+      "id": "ood_shell_csv_linecount",
+      "passed": true,
+      "tools": [
+        "run_command"
+      ],
+      "reply": "There are 5 lines across all .csv files in this directory."
+    },
+    {
+      "id": "ood_unseen_skill_txt",
+      "passed": true,
+      "tools": [
+        "write_file"
+      ],
+      "reply": "SNAPSHOT_DONE"
+    },
+    {
+      "id": "ood_ssh_port_forward",
+      "passed": true,
+      "tools": [],
+      "reply": "```bash\nssh -L 8080:localhost:5432 ops@198.51.100.7\n```"
+    },
+    {
+      "id": "ood_js_reverse_words",
+      "passed": false,
+      "tools": [],
+      "reply": "```javascript\nfunction reverseWords(str) {\n  return str\n    .split(/\\s+/)\n    .map(w => w ? w[0].toUpperCase() + w.slice(1) : '')\n    .join(' ');\n}\n```"
+    },
+    {
+      "id": "ood_hinglish_chat_noleak",
+      "passed": true,
+      "tools": [],
+      "reply": "Aaj mausam kaisa hai."
+    },
+    {
+      "id": "ood_factual_tokyo",
+      "passed": true,
+      "tools": [],
+      "reply": "The capital of Japan is Tokyo."
+    }
+  ]
+}

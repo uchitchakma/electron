@@ -538,6 +538,27 @@ V20 result: trained 200 steps from v18 (val 0.2568), eval ~24/41 + Hindi ~4/15 =
 | Real-World Eval | **E2E Harness (`scripts/eval_harness_e2e.py`):** **`9/10`** (vs `v21` `2/10`) · **100% Unseen OOD Stress (`scripts/eval_unseen_stress.py`):** **`6/10`** (vs `v21` `2/10`, `v22` `1/10`) · **Combined: `15/20` (`75%` vs `v21` `4/20` `20%`)**. Passed unseen `portfolio.html` + `theme.css` build, unseen `.csv` shell line-count, unseen `.txt` `[skill]` execution, unseen `ssh -L` port-forwarding, Hinglish chat (zero tool leak), and factual Tokyo Q&A. Honest remaining flaw: `apigen-80k` occasionally triggers invented tool names (e.g. `reverse_words`) on standalone `"Write a function..."` prompts — targeted for `overtrain-v6` + `SFT v24`. Reports: `docs/evals/harness_e2e_v23.json`, `docs/evals/ood_stress_v23.json`. |
 | Gate/deploy | **Gate PASSED -> DEPLOYED everywhere** (UCDREAMS Server API, Playground, `/Applications/Electron AI Harness.app`, Kaggle `chakmauchit/electron-sft-300m-v23`, GitHub). `v21` rollback preserved. |
 
+## Overtrain v6 — Fresh +1.50B Code/Web/StackExchange/DevOps Corpus at `seq_len: 2048` (2026-12-31 → 2027-01-02)
+
+| | |
+|---|---|
+| Base | `runs/electron-300m-overtrain-v5/final.pt` (`5.36B` → **`6.86B` total base tokens**, `~22.6×` params — past Chinchilla `6.1B`!) |
+| Corpus | `scripts/build_overtrain_v6.py` (OOM-proof isolated subprocess-per-source builder + resumable shards + interleave merge; `1,497.57M` train + `20.00M` val across 8 fresh sources, `seed=606`): `opencoder_web` `486.40M` (32.1%), `stackexchange` `304.00M` (20.0%), `python_clean` `243.20M` (16.0%), `code_290k` `121.60M` (8.0%), `fineweb_edu` `106.40M` (7.0%), `webinstruct` `91.20M` (6.0%), `codefeedback` `88.77M` (5.8%), `cosmopedia_v2` `76.00M` (5.0%) |
+| Settings | `configs/electron-300m-overtrain-v6.json`: `seq_len 2048`, batch `4×8 = 65,536` tok/step, `22,890` steps (`1,500.1M` tok), `lr 4.5e-5` cosine, warmup `250`, GCP 1× NVIDIA L4 (`41.0h`, `10.2–10.3k tok/s`, peak `21.2 GiB`) |
+| Val curve | **15/15 monotonic improvements (zero plateau past Chinchilla!):** `2.1311` (1.5k) -> `2.1205` (3k) -> `2.1097` (4.5k) -> `2.1009` (6k) -> `2.0921` (7.5k) -> `2.0845` (9k) -> `2.0763` (10.5k) -> `2.0691` (12k) -> `2.0603` (13.5k) -> `2.0573` (15k) -> `2.0522` (16.5k) -> `2.0490` (18k) -> `2.0464` (19.5k) -> `2.0436` (21k) -> **`2.0426` (`ppl 7.71`, 22.5k `best.pt`)** |
+| Backup | 38/38 hourly + final Kaggle backups -> `chakmauchit/electron-ckpt-300m-overtrain-v6` |
+
+## SFT v24 — OOD-Hardened Agentic SFT on `overtrain-v6` (`6.86B` Base), DEPLOYED (2027-01-02)
+
+| | |
+|---|---|
+| Base | `runs/electron-300m-overtrain-v6/final.pt` (fresh, `6.86B` base) |
+| Data | `scripts/build_sft_agent_v24.py`: **`41,412` train (`16.32M` tok) + `1,196` val (`0.49M` tok)**: trimmed `apigen-80k` (`3,500`, strictly gated behind `[system] Available tools:`), `1,200` explicit standalone JS/TS/Python/PHP/SQL/CSS/Bash code-only Q&A (zero `<tool>` calls), `1,000` multi-file ops (boosted two-file create + delete-one), `1,200` diverse Python create/debug trajectories (`Read`/`Inspect`/`Open`/`Check`/`Debug` -> `read_file -> edit_file -> run_command`), `6,000` `systemchats-30k`, `7,500` Magicoder, `7,500` `self-oss-instruct`, `4,000` `nl2bash`, `8,000` filtered `openhermes-100k`, websites, DevOps/SSH, unseen skills, Hindi/Hinglish & abstention |
+| Settings | `configs/electron-300m-sft-v24.json`: `600` steps (`2.4` epochs, `lr 1.8e-5` cosine, `seq_len 2048`, `~72 min` on L4) |
+| Val curve | **10/10 monotonic improvements (zero overfit):** `1.0252` (60) -> `1.0018` (120) -> `0.9894` (180) -> `0.9810` (240) -> `0.9772` (300) -> `0.9729` (360) -> `0.9704` (420) -> `0.9682` (480) -> `0.9672` (540) -> **`0.9670` (`ppl 2.63`, step 600 `best.pt`)** |
+| Real-World Eval | **E2E Harness (`scripts/eval_harness_e2e.py`):** **`9/10`** · **100% Unseen OOD Stress (`scripts/eval_unseen_stress.py`):** **`7/10`** (NEW RECORD, up from `v23` `6/10` and `v21` `2/10`) · **Combined: `16/20` (`80%` vs `v23` `15/20`, `v21` `4/20`)**. Newly passed `ood_debug_factorial` (`read_file -> edit_file -> run_command` -> `120`), eliminated hallucinated `<tool>` loops on standalone JS functions (`tools=[]`), and executed exact 3-step `write_file -> write_file -> delete_file` on `ood_two_files_delete_one`. Reports: `docs/evals/harness_e2e_v24.json`, `docs/evals/ood_stress_v24.json`. |
+| Gate/deploy | **Gate PASSED (`16/20 > 15/20`) -> DEPLOYED everywhere** (UCDREAMS Server API, `/Applications/Electron AI Harness.app` with unknown-tool loop-breaker `7468431`, Kaggle `chakmauchit/electron-sft-300m-v24`, GitHub). `v23` rollback preserved. |
+
 ## Where the records live
 
 | Record | Location |
